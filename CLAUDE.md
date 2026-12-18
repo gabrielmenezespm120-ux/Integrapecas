@@ -20,7 +20,7 @@ Negócio próprio do usuário (fora do emprego atual): vender a distribuidoras d
 
 ## O que existe (testado só localmente, com o Claude simulado)
 - `app.py`: um servidor que atende o **site** (canal principal, login HTTP Basic por vendedor) e o **WhatsApp oficial da Meta** (opcional). Lê texto, foto, PDF, planilha e áudio (faster-whisper offline), extrai itens com o Claude (saída em JSON schema), cruza com o estoque (`config.json` → CSV) pelo código ou, desde 18/12/2026, pelo nome, e preenche o modelo .xlsx. Pelo nome: busca local dos 8 mais parecidos (`parecidos`) e segunda pergunta ao Claude (`escolher`), que só aponta números dessa lista; na dúvida, preço em branco e opções para o vendedor. Regras em "Como o preço é achado" no LEIAME. O gerente atualiza o estoque mandando a exportação do ERP (site ou WhatsApp com "ESTOQUE"), validada antes de gravar.
-- `pagina.html`: a página do site. `teste.py`: testes (rodar sempre depois de mudar algo). `LEIAME.md`: como rodar e colocar no ar.
+- `pagina.html`: a página do site. `teste.py`: testes (rodar sempre depois de mudar algo). `teste_ia/`: teste com a IA de verdade, gasta crédito da API; `chave.py` abre a janela onde o usuário cola a chave, `rodar.py` passa 21 pedidos inventados e confere cada item, `conferir.py` confere os dois sem gastar. `LEIAME.md`: como rodar e colocar no ar.
 - Docs na conta claude.ai do usuário: guia do cliente (https://claude.ai/artifact/WytSXj9camtCsea1CooT9f) e plano de lançamento (https://claude.ai/artifact/5KxrHd3SN7eRyfn8nzJK4a).
 
 ## Próximos passos combinados
@@ -34,4 +34,4 @@ Negócio próprio do usuário (fora do emprego atual): vender a distribuidoras d
 Pesquisa de 16/12/2026 (28 ramos, ordem e concorrentes): https://claude.ai/artifact/Ux8bs9nBhNDkvY1FZ49aZ6
 
 ## Ainda não verificado
-Leitura real e escolha pelo nome com o Claude (falta chave da API; em 18/12/2026 só a busca local foi medida: 102 pedidos inventados de 7 ramos, produto certo entre os 8 parecidos em 102 com cadastro de 5 mil produtos e em 98 com 50 mil; os "outros nomes" que a leitura deve sugerir foram escritos à mão, sem eles cai para 85), envio real pelo WhatsApp (falta conta Meta), áudio OGG real do WhatsApp, site no celular, exportação de ERP real.
+Leitura real e escolha pelo nome com o Claude (teste pronto em `teste_ia/`, adiado pelo usuário em 18/12/2026 por falta da chave da API; até agora só a busca local foi medida: 102 pedidos inventados de 7 ramos, produto certo entre os 8 parecidos em 102 com cadastro de 5 mil produtos e em 98 com 50 mil; os "outros nomes" que a leitura deve sugerir foram escritos à mão, sem eles cai para 85), envio real pelo WhatsApp (falta conta Meta), áudio OGG real do WhatsApp, site no celular, exportação de ERP real.
