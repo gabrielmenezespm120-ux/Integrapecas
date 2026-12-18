@@ -19,16 +19,19 @@ Negócio próprio do usuário (fora do emprego atual): vender a distribuidoras d
 - Prioridades do usuário: praticidade para quem usa (qualquer pessoa, sem baixar arquivo) e gastar menos token sem perder qualidade.
 
 ## O que existe (testado só localmente, com o Claude simulado)
-- `app.py`: um servidor que atende o **site** (canal principal, login HTTP Basic por vendedor) e o **WhatsApp oficial da Meta** (opcional). Lê texto, foto, PDF, planilha e áudio (faster-whisper offline), extrai itens com o Claude (saída em JSON schema), cruza com o estoque (`config.json` → CSV) e preenche o modelo .xlsx. O gerente atualiza o estoque mandando a exportação do ERP (site ou WhatsApp com "ESTOQUE"), validada antes de gravar.
+- `app.py`: um servidor que atende o **site** (canal principal, login HTTP Basic por vendedor) e o **WhatsApp oficial da Meta** (opcional). Lê texto, foto, PDF, planilha e áudio (faster-whisper offline), extrai itens com o Claude (saída em JSON schema), cruza com o estoque (`config.json` → CSV) pelo código ou, desde 18/12/2026, pelo nome, e preenche o modelo .xlsx. Pelo nome: busca local dos 8 mais parecidos (`parecidos`) e segunda pergunta ao Claude (`escolher`), que só aponta números dessa lista; na dúvida, preço em branco e opções para o vendedor. Regras em "Como o preço é achado" no LEIAME. O gerente atualiza o estoque mandando a exportação do ERP (site ou WhatsApp com "ESTOQUE"), validada antes de gravar.
 - `pagina.html`: a página do site. `teste.py`: testes (rodar sempre depois de mudar algo). `LEIAME.md`: como rodar e colocar no ar.
 - Docs na conta claude.ai do usuário: guia do cliente (https://claude.ai/artifact/WytSXj9camtCsea1CooT9f) e plano de lançamento (https://claude.ai/artifact/5KxrHd3SN7eRyfn8nzJK4a).
 
 ## Próximos passos combinados
 1. **Compartilhar → Orçamento** direto do WhatsApp: PWA com share target (Android) e Atalho da Apple (iPhone).
-2. **Busca de peça em níveis:** cadastro do cliente → base de conhecimento (cache das peças já confirmadas) → catálogos do cliente convertidos em tabela → pesquisa web (máx. 3 buscas por item).
-3. **Veracidade:** código só aceito se estiver escrito na página aberta (conferido por código), fonte do fabricante ou 2 fontes; marcar Confirmado / Provável / Não encontrado com link; vendedor confirma em um toque e isso alimenta a base.
+2. **Busca de peça em níveis:** cadastro do cliente (feito em 18/12/2026: código e nome) → base de conhecimento (cache das peças já confirmadas) → catálogos do cliente convertidos em tabela → pesquisa web (máx. 3 buscas por item).
+3. **Veracidade:** código só aceito se estiver escrito na página aberta (conferido por código), fonte do fabricante ou 2 fontes; marcar Confirmado / Provável / Não encontrado com link; vendedor confirma em um toque e isso alimenta a base (hoje ele vê as opções na lista de conferir e digita o preço na planilha).
 4. **Planos e contador de uso** (Essencial / Profissional / Avançado; franquia de orçamentos e de itens pesquisados).
 5. Piloto com 1–2 distribuidoras medindo acerto, minutos economizados e custo por pedido.
 
+## Ramos além de peças
+Pesquisa de 16/12/2026 (28 ramos, ordem e concorrentes): https://claude.ai/artifact/Ux8bs9nBhNDkvY1FZ49aZ6
+
 ## Ainda não verificado
-Leitura real pelo Claude (falta chave da API), envio real pelo WhatsApp (falta conta Meta), áudio OGG real do WhatsApp, site no celular, exportação de ERP real.
+Leitura real e escolha pelo nome com o Claude (falta chave da API; em 18/12/2026 só a busca local foi medida: 102 pedidos inventados de 7 ramos, produto certo entre os 8 parecidos em 102 com cadastro de 5 mil produtos e em 98 com 50 mil; os "outros nomes" que a leitura deve sugerir foram escritos à mão, sem eles cai para 85), envio real pelo WhatsApp (falta conta Meta), áudio OGG real do WhatsApp, site no celular, exportação de ERP real.

@@ -55,7 +55,7 @@ PROMPT = """Você recebe um pedido que um cliente mandou a uma loja ou distribui
 Liste cada item pedido. Regras:
 - codigo: o part number/código do produto exatamente como escrito; "" se não houver. Número de controle interno do cliente não é código do produto.
 - descricao: o nome do produto, curto, em maiúsculas, com a medida, a cor, a marca e a aplicação (veículo, máquina) que o pedido disser; sem repetir o código e sem completar o que o pedido não diz.
-- busca: outros nomes com que a loja pode ter cadastrado o mesmo produto (CANO: "TUBO PVC"; DUREX: "FITA ADESIVA"); "" se não houver.
+- busca: outros nomes com que a loja pode ter cadastrado o mesmo produto (CANO: "TUBO PVC"; DUREX: "FITA ADESIVA"; OIL FILTER: "FILTRO DE OLEO"); "" se não houver.
 - quantidade: número pedido; se não vier, use 1 e diga em "observacao".
 - unidade: a medida em que ele pediu (M, KG, CX, PCT, ROLO, BARRA); "" se for por unidade ou se não disser.
 - Se um caractere estiver ambíguo (0/O, 1/I, 8/B), mantenha o mais provável e avise em "observacao".
@@ -347,18 +347,24 @@ def indice(estoque: dict) -> dict[str, list[str]]:
     return onde
 
 
-def parecidos(procurados: set[str], estoque: dict, onde: dict[str, list[str]], n: int = 8) -> list[dict]:
-    """Os n produtos com mais termos em comum com o pedido; termo raro no estoque vale mais."""
+def parecidos(procurados: set[str], estoque: dict, onde: dict[str, list[str]]) -> list[dict]:
+    """Os 8 produtos com mais termos em comum com o pedido; termo raro no estoque vale mais."""
     pontos = Counter()
     for t in procurados:
         for chave in onde.get(t, ()):
             pontos[chave] += math.log(1 + len(estoque) / len(onde[t]))
     ordem = sorted(pontos, key=lambda c: (-pontos[c], len(estoque[c]["descricao"])))
-    return [estoque[c] for c in ordem[:n]]
+    return [estoque[c] for c in ordem[:8]]
 
 
 def rotulo(cad: dict) -> str:
     return f"{cad['descricao']} (cód. {cad['codigo']}, R$ {cad['preco'] or '?'}, estoque {cad['estoque'] or '?'})"
+
+
+def mesmo_nome(item: dict, cad: dict) -> bool:
+    """Alguma palavra em comum, ou nada para comparar. Só a medida igual (50MM) não conta."""
+    comuns = termos_do_pedido(item) & termos(cad["descricao"])
+    return not item["descricao"] or not cad["descricao"] or any(len(t) > 2 and not t[0].isdigit() for t in comuns)
 
 
 def localizar(itens: list[dict], estoque: dict) -> tuple[list[dict | None], list[str]]:
@@ -367,17 +373,21 @@ def localizar(itens: list[dict], estoque: dict) -> tuple[list[dict | None], list
     Pelo nome, o Claude só aponta números da lista que o programa montou: produto e preço vêm sempre do estoque.
     """
     nomes = [i["codigo"] or i["descricao"] for i in itens]
-    achados = [estoque.get(normalizar(i["codigo"])) if i["codigo"] else None for i in itens]
-    sem_preco = {n: f"{nomes[n]}: não achei no estoque" for n, cad in enumerate(achados) if not cad}
-    conferir = [f"{i['codigo']}: o código bate, mas o pedido diz {i['descricao']} e no estoque é {rotulo(cad)}"
-                for i, cad in zip(itens, achados)
-                if cad and i["descricao"] and not termos_do_pedido(i) & termos(cad["descricao"])]
+    do_codigo = [estoque.get(normalizar(i["codigo"])) if i["codigo"] else None for i in itens]
+    achados = [cad if cad and mesmo_nome(i, cad) else None for i, cad in zip(itens, do_codigo)]
+    # código igual com nome de outra coisa pode ser o número interno do cliente: sem preço até alguém conferir
+    sem_preco = {n: f"{nomes[n]}: " + (f"o código bate, mas o nome não: {rotulo(do_codigo[n])}" if do_codigo[n] else "não achei no estoque")
+                 for n, cad in enumerate(achados) if not cad}
+    pelo_nome, conferir = [], []
 
+    # shortcut: índice refeito a cada pedido (0,2 s com 50 mil produtos); guardar em memória se o estoque for bem maior
     onde = indice(estoque) if sem_preco else {}
     lista, ofertas = [], {}  # ofertas: número do produto na lista → (item, produto)
     for n in sem_preco:
         i = itens[n]
         candidatos = parecidos(termos_do_pedido(i), estoque, onde)
+        if do_codigo[n] and do_codigo[n] not in candidatos:
+            candidatos.insert(0, do_codigo[n])
         if candidatos:
             lista.append(f"Item {n + 1}: {i['codigo']} {i['descricao']}, quantidade {i['quantidade']} {i['unidade']}")
         for cad in candidatos:
@@ -396,14 +406,18 @@ def localizar(itens: list[dict], estoque: dict) -> tuple[list[dict | None], list
         if not servem or n not in sem_preco:
             continue
         codigo = normalizar(itens[n]["codigo"])
-        # código pedido que não está no produto: pode ser outra peça de mesmo nome, então nunca põe o preço sozinho
-        if len(servem) == 1 and not e["duvida"] and codigo in normalizar(servem[0]["descricao"]):
+        # código diferente do pedido pode ser outra peça de mesmo nome, então nunca põe o preço sozinho
+        mesmo_codigo = codigo == normalizar(servem[0]["codigo"]) or codigo in normalizar(servem[0]["descricao"])
+        if len(servem) == 1 and not e["duvida"] and mesmo_codigo:
             achados[n] = servem[0]
             del sem_preco[n]
-            conferir.append(f"{nomes[n]}: achei pelo nome, usei {rotulo(servem[0])}")
+            pelo_nome.append(f"{nomes[n]} → {rotulo(servem[0])}")
         else:
-            pergunta = e["duvida"] or ("o código não está no estoque; parecido:" if codigo else "qual destes?")
-            sem_preco[n] = f"{nomes[n]}: sem preço. {pergunta} " + " | ".join(map(rotulo, servem))
+            motivo = sem_preco[n] if codigo else f"{nomes[n]}: sem preço"
+            pergunta = e["duvida"] or ("Seria este?" if len(servem) == 1 else "Qual destes?")
+            sem_preco[n] = "\n• ".join([f"{motivo}. {pergunta}", *map(rotulo, servem)])
+    if pelo_nome:
+        conferir.append("\n• ".join(["Achei pelo nome, confira:", *pelo_nome]))
     return achados, [*sem_preco.values(), *conferir]
 
 

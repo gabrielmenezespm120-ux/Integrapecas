@@ -1,12 +1,11 @@
 """Teste local sem WhatsApp e sem gastar API: o Claude é trocado por um extrator falso."""
 import hashlib, hmac, json, os, re, shutil, tempfile, threading, time, urllib.error, urllib.request
 from pathlib import Path
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 os.environ.update(DRY_RUN="1", WHATSAPP_APP_SECRET="segredo", WHATSAPP_VERIFY_TOKEN="verif",
                   NUMEROS_AUTORIZADOS="5511999990000")
 import app
-import httpx
 from openpyxl import load_workbook
 
 # 1. normalização e cruzamento com estoque
@@ -35,6 +34,7 @@ demo, tmp = app.CFG["estoque_csv"], Path(tempfile.mkdtemp())
 2002;CIMENTO CP IV 50KG CAUE;36,50;90
 3001;CONTATOR 9A 220V LC1D09M7;189,00;5
 3002;CABO FLEX 2,5MM AZUL ROLO 100M;219,00;7
+3003;CABO FLEX 25MM AZUL ROLO 100M;980,00;1
 4001;FILTRO DE OLEO MOTOR;48,90;12
 5001;GRAMPEADOR 26/6;31,00;9
 5002;PAPEL A4 75G;29,90;40
@@ -68,6 +68,8 @@ assert achar("tubo soldável 50 mm")[0] == "1010"          # acento, abreviaçã
 assert achar("cabos flexíveis 2.5 azuis")[0] == "3002"    # plural e ponto no lugar da vírgula
 assert achar("papel higiênico")[0] == "6005"              # abreviação de 3 letras
 assert achar("caixa d'água de 1000 litros")[0] == "6001"
+assert achar("pvc 220")[0] == "3001"                      # palavra rara no estoque vale mais que palavra comum
+assert achar("cimento")[0] == "2002"                      # empate: o nome com menos coisa a mais
 assert achar("porta de madeira") == []                    # "de" não conta como palavra do nome
 
 # uma opção e nenhuma dúvida: preenche com o código, o nome e o preço do estoque
@@ -80,8 +82,17 @@ assert len(avisos) == 1 and "CANO DE ESGOTO 50MM" in avisos[0] and "pelo nome" i
 app.escolher = ia({1: (["TUBO PVC ESG 50MM 6M"], ""), 2: (["CIMENTO CP II 50KG VOTORAN", "CIMENTO CP IV 50KG CAUE"], "CP II ou CP IV?")})
 linhas, avisos = orcar(item("", "CANO DE ESGOTO 50MM", 3, "TUBO PVC ESGOTO"), item("", "CIMENTO 50KG", 10))
 assert linhas[1] == (None, "CIMENTO 50KG", 10, None, None), linhas
-assert avisos[0] == ("CIMENTO 50KG: sem preço. CP II ou CP IV? CIMENTO CP II 50KG VOTORAN (cód. 2001, R$ 38,90, estoque 200)"
-                     " | CIMENTO CP IV 50KG CAUE (cód. 2002, R$ 36,50, estoque 90)") and "pelo nome" in avisos[1], avisos
+assert avisos == ["CIMENTO 50KG: sem preço. CP II ou CP IV?"
+                  "\n• CIMENTO CP II 50KG VOTORAN (cód. 2001, R$ 38,90, estoque 200)"
+                  "\n• CIMENTO CP IV 50KG CAUE (cód. 2002, R$ 36,50, estoque 90)",
+                  "Achei pelo nome, confira:\n• CANO DE ESGOTO 50MM → TUBO PVC ESG 50MM 6M (cód. 1020, R$ 62,90, estoque 30)"], avisos
+# uma opção só, mas com dúvida: continua em branco
+app.escolher = ia({1: (["CABO FLEX 2,5MM AZUL ROLO 100M"], "vende por metro?")})
+linhas, avisos = orcar(item("", "CABO FLEXIVEL 2,5MM AZUL", 30, unidade="M"))
+assert linhas[0][3] is None and "vende por metro?" in avisos[0] and "219,00" in avisos[0], (linhas, avisos)
+# no máximo 4 opções por item, senão a lista de conferir vira outro estoque
+app.escolher = lambda texto: [{"item": 1, "opcoes": [1, 2, 3, 4, 5, 6], "duvida": "qual?"}]
+assert orcar(item("", "TUBO 50MM"))[1][0].count("cód.") == 4
 # a IA esqueceu de dizer a dúvida, mas deu duas opções: continua sendo dúvida
 app.escolher = ia({1: (["CIMENTO CP II 50KG VOTORAN", "CIMENTO CP IV 50KG CAUE"], "")})
 assert orcar(item("", "CIMENTO 50KG", 10))[0] == [(None, "CIMENTO 50KG", 10, None, None)]
@@ -90,7 +101,7 @@ assert orcar(item("", "CIMENTO 50KG", 10))[0] == [(None, "CIMENTO 50KG", 10, Non
 app.escolher = ia({1: (["FILTRO DE OLEO MOTOR"], "")})
 linhas, avisos = orcar(item("FLT-9999", "FILTRO DE OLEO MOTOR", 2))
 assert linhas == [("FLT-9999", "FILTRO DE OLEO MOTOR", 2, None, None)], linhas
-assert avisos == ["FLT-9999: o código não está no estoque. Seria este? FILTRO DE OLEO MOTOR (cód. 4001, R$ 48,90, estoque 12)"], avisos
+assert avisos == ["FLT-9999: não achei no estoque. Seria este?\n• FILTRO DE OLEO MOTOR (cód. 4001, R$ 48,90, estoque 12)"], avisos
 # a não ser que o código pedido esteja escrito no nome do produto (loja com código interno próprio)
 app.escolher = ia({1: (["CONTATOR 9A 220V LC1D09M7"], "")})
 linhas, avisos = orcar(item("LC1D09", "CONTATOR 9A", 10))
@@ -101,13 +112,22 @@ app.escolher = lambda texto: [{"item": 1, "opcoes": [999], "duvida": ""}, {"item
 linhas, avisos = orcar(item("", "CIMENTO 50KG"), item("", "CONTATOR 9A"))
 assert [l[3] for l in linhas] == [None, None] and avisos == ["CIMENTO 50KG: não achei no estoque", "CONTATOR 9A: não achei no estoque"], avisos
 
-# código certo com nome de outra coisa (número interno do cliente que coincide): mantém e avisa
+# código igual com nome de outra coisa pode ser o número interno do cliente: não põe o preço, a IA confere junto com os parecidos
+app.escolher = ia({1: (["PAPEL A4 75G"], "")})
+linhas, avisos = orcar(item("5001", "PAPEL A4", 10))
+assert linhas == [("5001", "PAPEL A4", 10, None, None)], linhas
+assert avisos == ["5001: o código bate, mas o nome não: GRAMPEADOR 26/6 (cód. 5001, R$ 31,00, estoque 9)."
+                  " Seria este?\n• PAPEL A4 75G (cód. 5002, R$ 29,90, estoque 40)"], avisos
+app.escolher = ia({})
+assert orcar(item("1020", "MANGUEIRA 50MM"))[0][0][3] is None  # ter só a medida igual não basta
+assert enviado[-1].count("TUBO PVC ESG 50MM 6M") == 1          # produto do código e parecido ao mesmo tempo: vai uma vez só
+app.escolher = ia({1: (["LA DE ACO 8UN"], "")})                # nome bem diferente, mas a IA confirma o produto do código
+assert orcar(item("6003", "BOMBRIL", 2))[0] == [("6003", "LA DE ACO 8UN", 2, 3.2, 80)]
+
+# tudo achado pelo código: não gasta a segunda consulta
 enviado.clear()
-linhas, avisos = orcar(item("5001", "PAPEL A4", 10), item("2001", "CIMENTO CP II", 5))
-assert linhas[0][1] == "GRAMPEADOR 26/6" and len(avisos) == 1 and "5001" in avisos[0] and "GRAMPEADOR" in avisos[0], avisos
-assert orcar(item("1020", "CANO DE ESGOTO", 3))[1] == []  # ESGOTO e ESG são a mesma palavra
-assert orcar(item("7001", "MANGUEIRA", 3))[1] == []       # cadastro sem nome: não há o que comparar
-assert enviado == []                                      # tudo achado pelo código: não gasta a segunda consulta
+linhas, avisos = orcar(item("2001", "CIMENTO CP II", 5), item("1020", "CANO DE ESGOTO", 3), item("7001", "MANGUEIRA"), item("5001", ""))
+assert [l[3] for l in linhas] == [38.9, 62.9, 15, 31] and avisos == enviado == [], (linhas, avisos, enviado)
 
 # a IA recebe o pedido, a unidade e só os itens que cabem no modelo; sem preço, para não influenciar a escolha
 app.escolher = ia({})
@@ -116,37 +136,49 @@ assert "CABO FLEXIVEL 2,5MM AZUL" in enviado[0] and "30 M" in enviado[0] and "CA
 assert "219" not in enviado[0] and "CIMENTO CP II\n" not in enviado[0]
 
 # a segunda consulta falhou: o orçamento sai assim mesmo e o vendedor fica sabendo
-def fora_do_ar(texto):
-    raise ValueError("sem resposta")
-app.escolher = fora_do_ar
-linhas, avisos = orcar(item("2001", "CIMENTO CP II", 5), item("", "CONTATOR 9A"))
-assert linhas[0][3] == 38.9 and linhas[1][3] is None and "não consegui procurar pelo nome" in " ".join(avisos), avisos
+for erro in (ValueError("resposta cortada"), app.anthropic.AnthropicError("sem internet")):
+    def fora_do_ar(texto):
+        raise erro
+    app.escolher = fora_do_ar
+    linhas, avisos = orcar(item("2001", "CIMENTO CP II", 5), item("", "CONTATOR 9A"))
+    assert linhas[0][3] == 38.9 and linhas[1][3] is None and "não consegui procurar pelo nome" in " ".join(avisos), avisos
 app.CFG["estoque_csv"] = demo
 shutil.rmtree(tmp)
 
-# 1c. as duas perguntas ao Claude (a biblioteca é a de verdade, só a internet é falsa)
-def claude(fim, resposta):
-    def internet(req):
-        perguntas.append(json.loads(req.content))
-        return httpx.Response(200, json={"id": "m", "type": "message", "role": "assistant", "model": "claude-opus-5-5", "stop_reason": fim,
-                                         "stop_sequence": None, "content": [{"type": "text", "text": json.dumps(resposta)}],
-                                         "usage": {"input_tokens": 1, "output_tokens": 1}})
-    return lambda: cliente(api_key="teste", http_client=httpx.Client(transport=httpx.MockTransport(internet)))
+# 1c. as duas perguntas ao Claude, pela biblioteca de verdade, respondidas por um servidor falso neste PC
+class ClaudeFalso(BaseHTTPRequestHandler):
+    perguntas = []
+    def do_POST(self):
+        self.perguntas.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+        corpo = json.dumps({"id": "m", "type": "message", "role": "assistant", "model": "claude-opus-5-5", "stop_reason": self.fim,
+                            "stop_sequence": None, "content": [{"type": "text", "text": json.dumps(self.resposta)}],
+                            "usage": {"input_tokens": 1, "output_tokens": 1}}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(corpo)))
+        self.end_headers()
+        self.wfile.write(corpo)
+    def log_message(self, *a):
+        pass
 
-cliente, perguntas = app.anthropic.Anthropic, []
-app.anthropic.Anthropic = claude("end_turn", {"itens": itens, "observacao": ""})
+falso = ThreadingHTTPServer(("127.0.0.1", 0), ClaudeFalso)
+threading.Thread(target=falso.serve_forever, daemon=True).start()
+os.environ.update(ANTHROPIC_API_KEY="teste", ANTHROPIC_BASE_URL=f"http://127.0.0.1:{falso.server_port}")
+ClaudeFalso.fim, ClaudeFalso.resposta = "end_turn", {"itens": itens, "observacao": ""}
 assert app.extrair_itens([{"type": "text", "text": "2 filtros"}])["itens"] == itens
-app.anthropic.Anthropic = claude("end_turn", {"escolhas": [{"item": 1, "opcoes": [1], "duvida": ""}]})
+ClaudeFalso.resposta = {"escolhas": [{"item": 1, "opcoes": [1], "duvida": ""}]}
 assert escolher("Item 1: CANO") == [{"item": 1, "opcoes": [1], "duvida": ""}]
-ler, nome = perguntas
+ler, nome = ClaudeFalso.perguntas
 assert ler["system"] == app.PROMPT and "busca" in json.dumps(ler["output_config"]) and "2 filtros" in json.dumps(ler["messages"])
 assert nome["system"] == app.PROMPT_ESCOLHA and "opcoes" in json.dumps(nome["output_config"]) and "Item 1: CANO" in json.dumps(nome["messages"])
-app.anthropic.Anthropic = claude("max_tokens", "cortad")  # resposta cortada: melhor avisar do que orçar pela metade
+ClaudeFalso.fim = "max_tokens"                            # resposta cortada: melhor avisar do que orçar pela metade
 try:
-    app.extrair_itens([]); assert False, "aceitou resposta cortada"
+    app.extrair_itens([{"type": "text", "text": "lista enorme"}])
+    assert False, "aceitou resposta cortada"
 except ValueError as e:
     assert "em partes" in str(e), e
-app.anthropic.Anthropic = cliente
+falso.shutdown()
+del os.environ["ANTHROPIC_API_KEY"], os.environ["ANTHROPIC_BASE_URL"]
 
 # 1d. WhatsApp: aviso comprido vai em mais de uma mensagem (a Meta recusa texto com mais de 4096 letras)
 env = {k: os.environ.pop(k) for k in ["DRY_RUN"]}
