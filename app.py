@@ -27,13 +27,16 @@ import hashlib
 import hmac
 import io
 import json
+import math
 import mimetypes
 import os
 import re
+import textwrap
 import threading
 import unicodedata
 import urllib.request
 import uuid
+from collections import Counter, defaultdict
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -48,11 +51,13 @@ GRAPH = f"https://graph.facebook.com/{os.environ.get('GRAPH_VERSION', 'v21.0')}"
 _whisper, _whisper_lock = None, threading.Lock()
 _processadas = set()  # shortcut: dedup só em memória; se rodar em mais de um processo, gravar em disco/banco
 
-PROMPT = """Você recebe um pedido de peças enviado por um cliente (texto, foto, print, PDF ou planilha).
+PROMPT = """Você recebe um pedido que um cliente mandou a uma loja ou distribuidora (texto, foto, print, PDF ou planilha).
 Liste cada item pedido. Regras:
-- codigo: o part number/código da peça exatamente como escrito; "" se não houver.
-- descricao: o nome da peça, curto, em maiúsculas; sem repetir o código.
+- codigo: o part number/código do produto exatamente como escrito; "" se não houver. Número de controle interno do cliente não é código do produto.
+- descricao: o nome do produto, curto, em maiúsculas, com a medida, a cor, a marca e a aplicação (veículo, máquina) que o pedido disser; sem repetir o código e sem completar o que o pedido não diz.
+- busca: outros nomes com que a loja pode ter cadastrado o mesmo produto (CANO: "TUBO PVC"; DUREX: "FITA ADESIVA"); "" se não houver.
 - quantidade: número pedido; se não vier, use 1 e diga em "observacao".
+- unidade: a medida em que ele pediu (M, KG, CX, PCT, ROLO, BARRA); "" se for por unidade ou se não disser.
 - Se um caractere estiver ambíguo (0/O, 1/I, 8/B), mantenha o mais provável e avise em "observacao".
 - Em transcrição de áudio, códigos e números falados podem ter vindo errados: liste em "observacao" os que conferir.
 - Ignore saudações, assinaturas e dados do cliente."""
@@ -67,15 +72,45 @@ SCHEMA = {
                 "properties": {
                     "codigo": {"type": "string"},
                     "descricao": {"type": "string"},
+                    "busca": {"type": "string"},
                     "quantidade": {"type": "number"},
+                    "unidade": {"type": "string"},
                 },
-                "required": ["codigo", "descricao", "quantidade"],
+                "required": ["codigo", "descricao", "busca", "quantidade", "unidade"],
                 "additionalProperties": False,
             },
         },
         "observacao": {"type": "string"},
     },
     "required": ["itens", "observacao"],
+    "additionalProperties": False,
+}
+
+PROMPT_ESCOLHA = """Você atende no balcão de uma loja e diz quais produtos do cadastro servem para cada item que um cliente pediu.
+Embaixo de cada item estão os produtos de nome parecido, numerados. O cadastro usa abreviações (SOLD = soldável, BCO = branco, CX = caixa). Regras:
+- opcoes: os números dos produtos que atendem tudo o que o item diz (tipo, medida, cor, marca, aplicação), o mais provável primeiro, até 4. Produto que contraria algum detalhe não serve. [] se nenhum servir.
+- duvida: "" só quando uma única opção serve e é com certeza o que o cliente quer. Senão, a pergunta curta que resolve (ex.: "esgoto ou água fria?").
+- É dúvida quando falta no pedido algo que muda o produto (tipo, medida, veículo ou máquina em que a peça vai) e quando a unidade é outra (pediu metro e o cadastro é barra, rolo ou caixa).
+- Preço errado é pior que preço em branco: sem certeza, pergunte."""
+
+SCHEMA_ESCOLHA = {
+    "type": "object",
+    "properties": {
+        "escolhas": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "item": {"type": "integer"},
+                    "opcoes": {"type": "array", "items": {"type": "integer"}},
+                    "duvida": {"type": "string"},
+                },
+                "required": ["item", "opcoes", "duvida"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["escolhas"],
     "additionalProperties": False,
 }
 
@@ -128,8 +163,10 @@ def enviar_texto(para: str, texto: str):
     if os.environ.get("DRY_RUN"):
         print(f"[DRY_RUN] para {para}: {texto}")
         return
-    corpo = {"messaging_product": "whatsapp", "to": para, "type": "text", "text": {"body": texto}}
-    _graph(f"{GRAPH}/{os.environ['WHATSAPP_PHONE_ID']}/messages", json.dumps(corpo).encode())
+    # a Meta recusa texto com mais de 4096 letras
+    for parte in textwrap.wrap(texto, 4000, replace_whitespace=False, drop_whitespace=False, break_on_hyphens=False):
+        corpo = {"messaging_product": "whatsapp", "to": para, "type": "text", "text": {"body": parte}}
+        _graph(f"{GRAPH}/{os.environ['WHATSAPP_PHONE_ID']}/messages", json.dumps(corpo).encode())
 
 
 def enviar_documento(para: str, caminho: Path, legenda: str):
@@ -200,21 +237,33 @@ def blocos_de(dados: bytes | None, mime: str, arquivo: str, texto: str = "") -> 
     return blocos
 
 
-def extrair_itens(blocos: list[dict]) -> dict:
+def perguntar(prompt: str, schema: dict, blocos: list[dict]) -> dict:
+    """Pergunta ao Claude e recebe a resposta no formato do schema."""
     client = anthropic.Anthropic()
     resp = client.beta.messages.create(
         model="claude-opus-5-5",
         max_tokens=16000,
         betas=["server-side-fallback-2026-07-01"],
         fallbacks="default",
-        output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
-        system=PROMPT,
+        output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
+        system=prompt,
         messages=[{"role": "user", "content": blocos}],
     )
     if resp.stop_reason == "refusal":
         raise ValueError("o modelo recusou o pedido")
+    if resp.stop_reason == "max_tokens":
+        raise ValueError("pedido grande demais, mande em partes")
     texto = next(b.text for b in resp.content if b.type == "text")
     return json.loads(texto)
+
+
+def extrair_itens(blocos: list[dict]) -> dict:
+    return perguntar(PROMPT, SCHEMA, blocos)
+
+
+def escolher(texto: str) -> list[dict]:
+    """Itens sem código, cada um com os produtos parecidos → o que serve em cada item."""
+    return perguntar(PROMPT_ESCOLHA, SCHEMA_ESCOLHA, [{"type": "text", "text": texto}])["escolhas"]
 
 
 # ---------- estoque e planilha ----------
@@ -276,6 +325,88 @@ def atualizar_estoque(dados: bytes, arquivo: str) -> int:
     return len(itens)
 
 
+def termos(texto: str) -> set[str]:
+    """Palavras e números de um nome, e o começo das palavras: SOLD e SOLDÁVEL têm "sold*" em comum."""
+    partes = re.findall(r"\d+(?:[.,/]\d+)*|[a-z]+", re.sub("['’]", "", _chave(texto)))
+    partes = [p for p in partes if p not in {"de", "da", "do", "das", "dos", "com", "para", "em", "e"}]
+    return {p.replace(",", ".") for p in partes} | {p[:4] + "*" for p in partes if p.isalpha() and len(p) > 3}
+
+
+def termos_do_pedido(item: dict) -> set[str]:
+    """Inclui as 3 primeiras letras de cada palavra: o cliente escreve ESGOTO e o cadastro, ESG."""
+    t = termos(f"{item['codigo']} {item['descricao']} {item['busca']}")
+    return t | {p[:3] for p in t if p.isalpha() and len(p) > 3}
+
+
+def indice(estoque: dict) -> dict[str, list[str]]:
+    """Termo → produtos que têm esse termo no nome."""
+    onde = defaultdict(list)
+    for chave, cad in estoque.items():
+        for t in termos(cad["descricao"]):
+            onde[t].append(chave)
+    return onde
+
+
+def parecidos(procurados: set[str], estoque: dict, onde: dict[str, list[str]], n: int = 8) -> list[dict]:
+    """Os n produtos com mais termos em comum com o pedido; termo raro no estoque vale mais."""
+    pontos = Counter()
+    for t in procurados:
+        for chave in onde.get(t, ()):
+            pontos[chave] += math.log(1 + len(estoque) / len(onde[t]))
+    ordem = sorted(pontos, key=lambda c: (-pontos[c], len(estoque[c]["descricao"])))
+    return [estoque[c] for c in ordem[:n]]
+
+
+def rotulo(cad: dict) -> str:
+    return f"{cad['descricao']} (cód. {cad['codigo']}, R$ {cad['preco'] or '?'}, estoque {cad['estoque'] or '?'})"
+
+
+def localizar(itens: list[dict], estoque: dict) -> tuple[list[dict | None], list[str]]:
+    """Produto do estoque de cada item, pelo código ou pelo nome, e os avisos (primeiro os itens sem preço).
+
+    Pelo nome, o Claude só aponta números da lista que o programa montou: produto e preço vêm sempre do estoque.
+    """
+    nomes = [i["codigo"] or i["descricao"] for i in itens]
+    achados = [estoque.get(normalizar(i["codigo"])) if i["codigo"] else None for i in itens]
+    sem_preco = {n: f"{nomes[n]}: não achei no estoque" for n, cad in enumerate(achados) if not cad}
+    conferir = [f"{i['codigo']}: o código bate, mas o pedido diz {i['descricao']} e no estoque é {rotulo(cad)}"
+                for i, cad in zip(itens, achados)
+                if cad and i["descricao"] and not termos_do_pedido(i) & termos(cad["descricao"])]
+
+    onde = indice(estoque) if sem_preco else {}
+    lista, ofertas = [], {}  # ofertas: número do produto na lista → (item, produto)
+    for n in sem_preco:
+        i = itens[n]
+        candidatos = parecidos(termos_do_pedido(i), estoque, onde)
+        if candidatos:
+            lista.append(f"Item {n + 1}: {i['codigo']} {i['descricao']}, quantidade {i['quantidade']} {i['unidade']}")
+        for cad in candidatos:
+            ofertas[len(ofertas) + 1] = (n, cad)
+            lista.append(f"{len(ofertas)}) {cad['descricao']}")
+    try:
+        escolhas = escolher("\n".join(lista)) if lista else []
+    except (anthropic.AnthropicError, ValueError) as e:  # os itens achados pelo código não se perdem
+        print(f"erro na busca pelo nome: {e!r}")
+        escolhas = []
+        conferir.append("não consegui procurar pelo nome agora: os itens sem código ficaram sem preço")
+
+    for e in escolhas:
+        n = e["item"] - 1
+        servem = [ofertas[o][1] for o in e["opcoes"] if o in ofertas and ofertas[o][0] == n][:4]
+        if not servem or n not in sem_preco:
+            continue
+        codigo = normalizar(itens[n]["codigo"])
+        # código pedido que não está no produto: pode ser outra peça de mesmo nome, então nunca põe o preço sozinho
+        if len(servem) == 1 and not e["duvida"] and codigo in normalizar(servem[0]["descricao"]):
+            achados[n] = servem[0]
+            del sem_preco[n]
+            conferir.append(f"{nomes[n]}: achei pelo nome, usei {rotulo(servem[0])}")
+        else:
+            pergunta = e["duvida"] or ("o código não está no estoque; parecido:" if codigo else "qual destes?")
+            sem_preco[n] = f"{nomes[n]}: sem preço. {pergunta} " + " | ".join(map(rotulo, servem))
+    return achados, [*sem_preco.values(), *conferir]
+
+
 def montar_orcamento(itens: list[dict], para: str) -> tuple[Path, list[str]]:
     estoque, col = carregar_estoque(), CFG["colunas"]
     wb = load_workbook(BASE / CFG["modelo_xlsx"])
@@ -285,23 +416,21 @@ def montar_orcamento(itens: list[dict], para: str) -> tuple[Path, list[str]]:
     vagas = CFG["linha_final"] - CFG["linha_inicial"] + 1
     if len(itens) > vagas:
         avisos.append(f"pedido com {len(itens)} itens, o modelo só tem {vagas} linhas: o excedente ficou fora")
-    for linha, item in zip(range(CFG["linha_inicial"], CFG["linha_final"] + 1), itens):
-        cad = estoque.get(normalizar(item["codigo"])) if item["codigo"] else None
+    achados, conferir = localizar(itens[:vagas], estoque)
+    for linha, item, cad in zip(range(CFG["linha_inicial"], CFG["linha_final"] + 1), itens, achados):
         preco = num(cad["preco"]) if cad else None
-        ws[f"{col['codigo']}{linha}"] = item["codigo"]
+        ws[f"{col['codigo']}{linha}"] = item["codigo"] or (cad["codigo"] if cad else "")
         ws[f"{col['descricao']}{linha}"] = cad["descricao"] if cad else item["descricao"]
         ws[f"{col['qtd']}{linha}"] = item["quantidade"]
         ws[f"{col['estoque']}{linha}"] = num(cad["estoque"]) if cad else None
         if preco is not None:
             ws[f"{col['preco']}{linha}"] = preco
             ws[f"{col['total']}{linha}"] = f"={col['qtd']}{linha}*{col['preco']}{linha}"
-        if not cad:
-            avisos.append(f"{item['codigo'] or item['descricao']}: não achei no estoque")
     pasta = BASE / CFG["pasta_saida"]
     pasta.mkdir(exist_ok=True)
     saida = pasta / f"Orcamento_{date.today():%Y-%m-%d}_{re.sub(r'[^A-Za-z0-9]', '', para)}_{uuid.uuid4().hex[:4]}.xlsx"
     wb.save(saida)
-    return saida, avisos
+    return saida, avisos + conferir
 
 
 # ---------- fluxo ----------
