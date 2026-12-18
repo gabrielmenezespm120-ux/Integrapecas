@@ -6,6 +6,7 @@ from http.server import ThreadingHTTPServer
 os.environ.update(DRY_RUN="1", WHATSAPP_APP_SECRET="segredo", WHATSAPP_VERIFY_TOKEN="verif",
                   NUMEROS_AUTORIZADOS="5511999990000")
 import app
+import httpx
 from openpyxl import load_workbook
 
 # 1. normalização e cruzamento com estoque
@@ -40,11 +41,11 @@ demo, tmp = app.CFG["estoque_csv"], Path(tempfile.mkdtemp())
 6001;CX DAGUA 1000L;449,00;3
 6002;AGUA SANIT 1000ML;5,90;60
 6003;LA DE ACO 8UN;3,20;80
-6004;TORN COZ BICA MOVEL;79,90;6
 6005;PAPEL HIG FD 64X30M;89,00;20
+7001;;15,00;4
 """, encoding="utf-8")
 app.CFG["estoque_csv"] = str(tmp / "loja.csv")
-enviado = []
+enviado, escolher = [], app.escolher
 
 def ia(plano):
     """IA falsa. plano = {nº do item: ([produtos escolhidos], dúvida)}."""
@@ -67,8 +68,7 @@ assert achar("tubo soldável 50 mm")[0] == "1010"          # acento, abreviaçã
 assert achar("cabos flexíveis 2.5 azuis")[0] == "3002"    # plural e ponto no lugar da vírgula
 assert achar("papel higiênico")[0] == "6005"              # abreviação de 3 letras
 assert achar("caixa d'água de 1000 litros")[0] == "6001"
-assert achar("torneira de cozinha")[0] == "6004"          # "de" não conta como palavra do nome
-assert achar("geladeira") == []
+assert achar("porta de madeira") == []                    # "de" não conta como palavra do nome
 
 # uma opção e nenhuma dúvida: preenche com o código, o nome e o preço do estoque
 app.escolher = ia({1: (["TUBO PVC ESG 50MM 6M"], "")})
@@ -80,7 +80,8 @@ assert len(avisos) == 1 and "CANO DE ESGOTO 50MM" in avisos[0] and "pelo nome" i
 app.escolher = ia({1: (["TUBO PVC ESG 50MM 6M"], ""), 2: (["CIMENTO CP II 50KG VOTORAN", "CIMENTO CP IV 50KG CAUE"], "CP II ou CP IV?")})
 linhas, avisos = orcar(item("", "CANO DE ESGOTO 50MM", 3, "TUBO PVC ESGOTO"), item("", "CIMENTO 50KG", 10))
 assert linhas[1] == (None, "CIMENTO 50KG", 10, None, None), linhas
-assert "CP II ou CP IV?" in avisos[0] and "38,90" in avisos[0] and "36,50" in avisos[0] and "pelo nome" in avisos[1], avisos
+assert avisos[0] == ("CIMENTO 50KG: sem preço. CP II ou CP IV? CIMENTO CP II 50KG VOTORAN (cód. 2001, R$ 38,90, estoque 200)"
+                     " | CIMENTO CP IV 50KG CAUE (cód. 2002, R$ 36,50, estoque 90)") and "pelo nome" in avisos[1], avisos
 # a IA esqueceu de dizer a dúvida, mas deu duas opções: continua sendo dúvida
 app.escolher = ia({1: (["CIMENTO CP II 50KG VOTORAN", "CIMENTO CP IV 50KG CAUE"], "")})
 assert orcar(item("", "CIMENTO 50KG", 10))[0] == [(None, "CIMENTO 50KG", 10, None, None)]
@@ -89,7 +90,7 @@ assert orcar(item("", "CIMENTO 50KG", 10))[0] == [(None, "CIMENTO 50KG", 10, Non
 app.escolher = ia({1: (["FILTRO DE OLEO MOTOR"], "")})
 linhas, avisos = orcar(item("FLT-9999", "FILTRO DE OLEO MOTOR", 2))
 assert linhas == [("FLT-9999", "FILTRO DE OLEO MOTOR", 2, None, None)], linhas
-assert "FLT-9999" in avisos[0] and "4001" in avisos[0] and "48,90" in avisos[0], avisos
+assert avisos == ["FLT-9999: o código não está no estoque. Seria este? FILTRO DE OLEO MOTOR (cód. 4001, R$ 48,90, estoque 12)"], avisos
 # a não ser que o código pedido esteja escrito no nome do produto (loja com código interno próprio)
 app.escolher = ia({1: (["CONTATOR 9A 220V LC1D09M7"], "")})
 linhas, avisos = orcar(item("LC1D09", "CONTATOR 9A", 10))
@@ -105,6 +106,7 @@ enviado.clear()
 linhas, avisos = orcar(item("5001", "PAPEL A4", 10), item("2001", "CIMENTO CP II", 5))
 assert linhas[0][1] == "GRAMPEADOR 26/6" and len(avisos) == 1 and "5001" in avisos[0] and "GRAMPEADOR" in avisos[0], avisos
 assert orcar(item("1020", "CANO DE ESGOTO", 3))[1] == []  # ESGOTO e ESG são a mesma palavra
+assert orcar(item("7001", "MANGUEIRA", 3))[1] == []       # cadastro sem nome: não há o que comparar
 assert enviado == []                                      # tudo achado pelo código: não gasta a segunda consulta
 
 # a IA recebe o pedido, a unidade e só os itens que cabem no modelo; sem preço, para não influenciar a escolha
@@ -122,7 +124,31 @@ assert linhas[0][3] == 38.9 and linhas[1][3] is None and "não consegui procurar
 app.CFG["estoque_csv"] = demo
 shutil.rmtree(tmp)
 
-# 1c. WhatsApp: aviso comprido vai em mais de uma mensagem (a Meta recusa texto com mais de 4096 letras)
+# 1c. as duas perguntas ao Claude (a biblioteca é a de verdade, só a internet é falsa)
+def claude(fim, resposta):
+    def internet(req):
+        perguntas.append(json.loads(req.content))
+        return httpx.Response(200, json={"id": "m", "type": "message", "role": "assistant", "model": "claude-opus-5-5", "stop_reason": fim,
+                                         "stop_sequence": None, "content": [{"type": "text", "text": json.dumps(resposta)}],
+                                         "usage": {"input_tokens": 1, "output_tokens": 1}})
+    return lambda: cliente(api_key="teste", http_client=httpx.Client(transport=httpx.MockTransport(internet)))
+
+cliente, perguntas = app.anthropic.Anthropic, []
+app.anthropic.Anthropic = claude("end_turn", {"itens": itens, "observacao": ""})
+assert app.extrair_itens([{"type": "text", "text": "2 filtros"}])["itens"] == itens
+app.anthropic.Anthropic = claude("end_turn", {"escolhas": [{"item": 1, "opcoes": [1], "duvida": ""}]})
+assert escolher("Item 1: CANO") == [{"item": 1, "opcoes": [1], "duvida": ""}]
+ler, nome = perguntas
+assert ler["system"] == app.PROMPT and "busca" in json.dumps(ler["output_config"]) and "2 filtros" in json.dumps(ler["messages"])
+assert nome["system"] == app.PROMPT_ESCOLHA and "opcoes" in json.dumps(nome["output_config"]) and "Item 1: CANO" in json.dumps(nome["messages"])
+app.anthropic.Anthropic = claude("max_tokens", "cortad")  # resposta cortada: melhor avisar do que orçar pela metade
+try:
+    app.extrair_itens([]); assert False, "aceitou resposta cortada"
+except ValueError as e:
+    assert "em partes" in str(e), e
+app.anthropic.Anthropic = cliente
+
+# 1d. WhatsApp: aviso comprido vai em mais de uma mensagem (a Meta recusa texto com mais de 4096 letras)
 env = {k: os.environ.pop(k) for k in ["DRY_RUN"]}
 os.environ["WHATSAPP_PHONE_ID"], graph, mandados = "1", app._graph, []
 app._graph = lambda url, dados=None: mandados.append(json.loads(dados)["text"]["body"])
