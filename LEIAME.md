@@ -1,7 +1,7 @@
 # FastQuote (site + WhatsApp opcional)
 
 O vendedor manda o pedido do cliente (texto, foto/print, PDF, planilha ou áudio) e recebe o orçamento em .xlsx, no modelo da empresa, com preço e estoque, achados pelo código ou pelo nome do produto.
-- **Site (principal):** abre o endereço no celular ou PC, entra com usuário e senha, arrasta/cola o pedido, toca na opção certa dos itens com dúvida e baixa a planilha. Sem número extra, sem Meta.
+- **Site (principal):** abre o endereço no celular ou PC, entra com usuário e senha, arrasta/cola o pedido, toca na opção certa dos itens com dúvida, confere os achados pelo nome e baixa a planilha. Sem número extra, sem Meta.
 - **WhatsApp (opcional):** encaminha o pedido para um número da empresa na **API oficial do WhatsApp**, sem QR Code nem risco de banimento.
 
 ## Arquivos
@@ -28,7 +28,7 @@ e entrar em http://localhost:8080 com joao / senha1.
 
 ## Como o preço é achado
 1. **Código igual ao do cadastro:** usa direto, sem pergunta extra à IA.
-2. **Sem código:** o programa separa os 8 produtos de nome mais parecido e o Claude diz qual serve. Uma opção sem dúvida: preenche e lista em "Achei pelo nome, confira". Com dúvida: vêm a pergunta e até 4 opções (código, preço e estoque). No site, o vendedor toca na certa e pode corrigir a quantidade (pediu galão, a loja vende por litro); sem toque, o preço sai em branco. No WhatsApp as opções vão em texto.
+2. **Sem código:** o programa separa os 8 produtos de nome mais parecido e o Claude diz qual serve. Uma opção sem dúvida: já vem preenchida em "Achei pelo nome", e no site o vendedor toca em Trocar para escolher um dos parecidos. Com dúvida: vêm a pergunta e até 4 opções (código, preço e estoque), e ele toca na certa; sem toque, o preço sai em branco. Nos dois casos ele pode corrigir a quantidade na tela (pediu galão, a loja vende por litro). A planilha só desce sozinha quando não há nada para escolher nem trocar. No WhatsApp tudo isso vai em texto.
 3. **Código que não está no cadastro:** nunca recebe sozinho o preço de outro produto; o parecido só aparece como opção, e se o vendedor escolher, a planilha sai com o código do produto escolhido. Exceção: o código pedido está escrito no nome do produto (loja com código próprio).
 4. **Código igual, mas nome sem nada em comum** (ex.: número interno do cliente): preço em branco até a IA ou o vendedor confirmar; o produto desse código também vira opção.
 

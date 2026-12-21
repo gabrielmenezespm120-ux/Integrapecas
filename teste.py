@@ -169,12 +169,12 @@ except ValueError as e:
 
 # achado pelo nome: já vem com o produto, e o vendedor pode trocar por um parecido com o mesmo toque
 app.escolher = ia({1: (["TUBO PVC ESG 50MM 6M"], "")})
-cotados, avisos = app.cotar([item("", "CANO DE ESGOTO 50MM", 3, "TUBO PVC ESGOTO")])
+cotados, avisos = app.cotar([item("", "CANO DE ESGOTO 50MM", 3, "TUBO PVC ESGOTO"), item("", "TUBO 50MM")])
 assert (cotados[0]["produto"], cotados[0]["duvida"], avisos) == ("1020", "", []), (cotados, avisos)  # no site é um cartão, não um aviso
 assert [o["codigo"] for o in cotados[0]["opcoes"]] == ["1020", "1021", "1010"], cotados  # o achado primeiro; igual só na medida (CIMENTO 50KG) não entra
-assert tocar({}) == [("1020", "TUBO PVC ESG 50MM 6M", 3, 62.9, 30)]
-assert tocar({0: "1010"}, quantidade=2) == [("1010", "TUBO PVC SOLD 50MM 6M", 2, 89.9, 12)]
-assert tocar({0: None}) == [(None, "CANO DE ESGOTO 50MM", 3, None, None)]
+assert tocar({})[0] == ("1020", "TUBO PVC ESG 50MM 6M", 3, 62.9, 30)
+assert tocar({0: "1010"}, quantidade=2)[0] == ("1010", "TUBO PVC SOLD 50MM 6M", 2, 89.9, 12)
+assert tocar({0: None})[0] == (None, "CANO DE ESGOTO 50MM", 3, None, None)
 # a IA respondeu duas vezes o mesmo item: vale a primeira certeza, sem misturar as opções
 app.escolher = lambda texto: [{"item": 1, "opcoes": [2], "duvida": ""}, {"item": 1, "opcoes": [1], "duvida": "qual?"}]
 repetido = app.cotar([item("", "CIMENTO 50KG")])[0][0]
