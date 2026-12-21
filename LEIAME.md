@@ -1,14 +1,14 @@
 # FastQuote (site + WhatsApp opcional)
 
 O vendedor manda o pedido do cliente (texto, foto/print, PDF, planilha ou áudio) e recebe o orçamento em .xlsx, no modelo da empresa, com preço e estoque, achados pelo código ou pelo nome do produto.
-- **Site (principal):** abre o endereço no celular ou PC, entra com usuário e senha, arrasta/cola o pedido e baixa a planilha. Sem número extra, sem Meta.
+- **Site (principal):** abre o endereço no celular ou PC, entra com usuário e senha, arrasta/cola o pedido, toca na opção certa dos itens com dúvida e baixa a planilha. Sem número extra, sem Meta.
 - **WhatsApp (opcional):** encaminha o pedido para um número da empresa na **API oficial do WhatsApp**, sem QR Code nem risco de banimento.
 
 ## Arquivos
 - `app.py`: servidor (site + webhook do WhatsApp; lê o pedido com o Claude, cruza com o estoque, gera a planilha)
 - `pagina.html`: a página do site
 - `config.json`: modelo do cliente (qual planilha, quais colunas, onde fica o estoque)
-- `demo/`: dados fictícios (`estoque.csv`, `modelo.xlsx` gerado por `criar_modelo.py`)
+- `demo/`: dados fictícios (`estoque.csv`, `modelo.xlsx` gerado por `criar_modelo.py`) e `ver.py`, que abre o site com IA simulada
 - `teste.py`: teste local, sem WhatsApp e sem gastar API
 - `teste_ia/`: teste com a IA de verdade, gasta crédito da API. Rodar `chave.py`, colar a chave em http://localhost:5695 e rodar `rodar.py`
 - `layouts/`: rascunhos do site de apresentação (o escolhido é `a-catalogo.html`)
@@ -18,6 +18,8 @@ O vendedor manda o pedido do cliente (texto, foto/print, PDF, planilha ou áudio
 ```
 .venv\Scripts\python.exe teste.py
 ```
+Ver o site sem chave e sem gastar, com IA simulada (qualquer pedido dá o mesmo resultado): rodar `.venv\Scripts\python.exe demo\ver.py` e abrir http://localhost:5696.
+
 Abrir o site no próprio PC (precisa de `ANTHROPIC_API_KEY` para ler pedidos de verdade; poucos centavos por pedido):
 ```
 $env:VENDEDORES="joao:senha1"; $env:GERENTES="joao"; .venv\Scripts\python.exe app.py
@@ -26,15 +28,15 @@ e entrar em http://localhost:8080 com joao / senha1.
 
 ## Como o preço é achado
 1. **Código igual ao do cadastro:** usa direto, sem pergunta extra à IA.
-2. **Sem código:** o programa separa os 8 produtos de nome mais parecido e o Claude diz qual serve. Uma opção sem dúvida: preenche e lista em "Achei pelo nome, confira". Com dúvida: preço em branco, com a pergunta e até 4 opções (código, preço e estoque).
-3. **Código que não está no cadastro:** nunca recebe sozinho o preço de outro produto; o parecido só aparece como opção. Exceção: o código pedido está escrito no nome do produto (loja com código próprio).
-4. **Código igual, mas nome sem nada em comum** (ex.: número interno do cliente): preço em branco até a IA ou o vendedor confirmar.
+2. **Sem código:** o programa separa os 8 produtos de nome mais parecido e o Claude diz qual serve. Uma opção sem dúvida: preenche e lista em "Achei pelo nome, confira". Com dúvida: vêm a pergunta e até 4 opções (código, preço e estoque). No site, o vendedor toca na certa e pode corrigir a quantidade (pediu galão, a loja vende por litro); sem toque, o preço sai em branco. No WhatsApp as opções vão em texto.
+3. **Código que não está no cadastro:** nunca recebe sozinho o preço de outro produto; o parecido só aparece como opção, e se o vendedor escolher, a planilha sai com o código do produto escolhido. Exceção: o código pedido está escrito no nome do produto (loja com código próprio).
+4. **Código igual, mas nome sem nada em comum** (ex.: número interno do cliente): preço em branco até a IA ou o vendedor confirmar; o produto desse código também vira opção.
 
-O preço sai sempre do estoque: a IA só aponta o número do produto numa lista que o programa montou.
+O preço sai sempre do estoque: a IA só aponta o número do produto numa lista que o programa montou, e o navegador só devolve o código escolhido.
 
 ## Colocar no ar para um cliente (site)
 1. **Servidor:** uma VPS pequena com Linux, **2 GB de RAM ou mais** por causa da transcrição de áudio (R$ 40–80/mês). Um servidor atende vários clientes (uma cópia da pasta e uma porta por cliente).
-2. **Domínio e HTTPS:** um domínio (.com.br, ~R$ 40/ano) e o Caddy na frente, que pega o certificado sozinho: `caddy reverse-proxy --from cliente.seu-dominio.com.br --to :8080`. **Sem HTTPS a senha viaja aberta: nunca rodar o site sem ele.** Com nginx no lugar do Caddy, aumentar `proxy_buffer_size` e `proxy_buffers` para 64k: a lista de conferir vai no cabeçalho da resposta e passa de 8 KB.
+2. **Domínio e HTTPS:** um domínio (.com.br, ~R$ 40/ano) e o Caddy na frente, que pega o certificado sozinho: `caddy reverse-proxy --from cliente.seu-dominio.com.br --to :8080`. **Sem HTTPS a senha viaja aberta: nunca rodar o site sem ele.**
 3. **Variáveis de ambiente** (lista no topo do `app.py`): `ANTHROPIC_API_KEY`, `VENDEDORES` (um login por vendedor) e `GERENTES`.
 4. `pip install -r requirements.txt` e `python app.py` como serviço do systemd (reinicia sozinho).
 5. Mandar o endereço e os logins para os vendedores.

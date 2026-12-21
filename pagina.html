@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FastQuote</title>
 <style>
-  :root { --bg:#f6f7f9; --card:#fff; --tx:#1b1f24; --mut:#5b6470; --bd:#d5dae1; --ac:#1f6feb; --ok:#1a7f37; --er:#cf222e; --warn:#9a6700; }
+  :root { color-scheme:light dark; --bg:#f6f7f9; --card:#fff; --tx:#1b1f24; --mut:#5b6470; --bd:#d5dae1; --ac:#1f6feb; --ok:#1a7f37; --er:#cf222e; --warn:#9a6700; }
   @media (prefers-color-scheme: dark) { :root { --bg:#0f1216; --card:#181c22; --tx:#e6e9ee; --mut:#9aa4b2; --bd:#2d333b; --ac:#4c8dff; --ok:#3fb950; --er:#ff6b6b; --warn:#d29922; } }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--tx); font:16px/1.45 system-ui, sans-serif; }
@@ -19,8 +19,23 @@
   textarea { width:100%; min-height:90px; margin-top:12px; padding:10px; border:1px solid var(--bd); border-radius:8px; background:transparent; color:var(--tx); font:inherit; }
   button { width:100%; margin-top:12px; padding:14px; border:0; border-radius:10px; background:var(--ac); color:#fff; font:600 1rem system-ui, sans-serif; cursor:pointer; }
   button:disabled { opacity:.6; cursor:wait; }
-  .link { background:none; color:var(--ac); padding:6px 0; width:auto; font-weight:500; }
-  #status { margin-top:12px; }
+  #status, #statusBaixar { margin-top:12px; }
+  h2 { font-size:1.1rem; margin:0; outline:none; }
+  fieldset { border:0; border-top:1px solid var(--bd); margin:16px 0 0; padding:16px 0 0; min-width:0; overflow-wrap:anywhere; }
+  legend { float:left; width:100%; padding:0; font-weight:600; }
+  .duvida { clear:both; margin:0; color:var(--warn); }
+  .duvida::first-letter { text-transform:uppercase; }
+  .opcao { display:flex; gap:12px; align-items:center; min-height:48px; margin-top:8px; padding:10px 12px; border:1px solid var(--bd); border-radius:10px; cursor:pointer; }
+  .opcao:has(:checked) { border-color:var(--ac); box-shadow:inset 0 0 0 1px var(--ac); }
+  .opcao input { flex:none; width:20px; height:20px; margin:0; accent-color:var(--ac); }
+  .opcao small { display:block; font-size:.9rem; color:var(--mut); }
+  .opcao b { color:var(--tx); }
+  .conta { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; margin-top:12px; }
+  .conta input { width:5em; margin-left:8px; padding:8px 10px; border:1px solid var(--bd); border-radius:8px; background:transparent; color:var(--tx); font:inherit; }
+  /* espaço sempre reservado: se a tela se mexer ao tocar, o próximo toque pega a opção errada */
+  .conta output { flex-basis:100%; min-height:1.45em; }
+  #conferir { border-top:1px solid var(--bd); margin-top:16px; padding-top:16px; }
+  #faltam { min-height:1.45em; margin:16px 0 0; color:var(--warn); }
   .ok { color:var(--ok); font-weight:600; } .er { color:var(--er); font-weight:600; }
   ul.avisos { margin:8px 0 0; padding-left:20px; color:var(--warn); }
   ul.avisos li { white-space:pre-line; margin-bottom:8px; }
@@ -45,6 +60,15 @@
     <div id="status" aria-live="polite"></div>
   </section>
 
+  <section class="card" id="resultado" hidden>
+    <h2 id="resumo" tabindex="-1"></h2>
+    <div id="duvidas"></div>
+    <div id="conferir">Conferir:<ul class="avisos" id="avisos"></ul></div>
+    <p id="faltam" aria-live="polite"></p>
+    <button id="baixar">Baixar orçamento</button>
+    <div id="statusBaixar" aria-live="polite"></div>
+  </section>
+
   <details class="card">
     <summary>Atualizar estoque e preços (só gerente)</summary>
     <input id="estoque" type="file" accept=".xlsx,.csv" aria-label="Relatório de estoque">
@@ -54,7 +78,10 @@
 </main>
 <script>
 const $ = id => document.getElementById(id);
-let arquivo = null;
+const el = (tag, props, ...filhos) => { const e = Object.assign(document.createElement(tag), props); e.append(...filhos); return e; };
+const reais = v => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const quantos = n => n === 1 ? "1 item" : `${n} itens`;
+let arquivo = null, itens = [];
 
 function escolher(f) {
   arquivo = f || null;
@@ -78,17 +105,69 @@ async function enviar(rota, corpo, tipo, nome) {
     headers: { "Content-Type": tipo || "application/octet-stream", "X-Arquivo": encodeURIComponent(nome || "") } });
 }
 
-function mostrar(alvo, classe, texto, avisos) {
-  alvo.innerHTML = "";
-  const p = document.createElement("div");
-  p.className = classe; p.textContent = texto; alvo.append(p);
-  if (avisos && avisos.length) {
-    const t = document.createElement("div"); t.textContent = "Conferir:"; t.style.marginTop = "8px";
-    const ul = document.createElement("ul"); ul.className = "avisos";
-    avisos.forEach(a => { const li = document.createElement("li"); li.textContent = a; ul.append(li); });
-    alvo.append(t, ul);
+function mostrar(alvo, classe, texto) {
+  alvo.replaceChildren(el("div", { className: classe, textContent: texto }));
+}
+
+function contarSemPreco() {
+  const n = itens.filter(i => !i.produto).length;
+  $("faltam").textContent = n ? `${quantos(n)} sem preço na planilha.` : "";
+}
+
+// item com dúvida: o vendedor toca no produto certo e acerta a quantidade; a resposta fica no próprio item
+function cartao(item, n) {
+  const conta = el("output", {});
+  const quantidade = el("input", { inputMode: "decimal", required: true, pattern: "\\d+(,\\d+)?", title: "Só o número, com vírgula se precisar. Ex.: 2,5",
+                                   value: String(item.quantidade).replace(".", ","), oninput: somar });
+  function somar() {
+    item.quantidade = Number(quantidade.value.replace(",", "."));
+    const valor = item.opcoes.find(o => o.codigo === item.produto)?.valor;
+    conta.textContent = valor != null && quantidade.checkValidity() ? `× ${reais(valor)} = ${reais(item.quantidade * valor)}` : "";
+  }
+  const opcao = (codigo, ...texto) => el("label", { className: "opcao" },
+    el("input", { type: "radio", name: `item${n}`, onchange: () => { item.produto = codigo; somar(); contarSemPreco(); } }), el("span", {}, ...texto));
+  return el("fieldset", {},
+    el("legend", { textContent: `${item.codigo} ${item.descricao}`.trim() }),
+    el("p", { className: "duvida", textContent: item.duvida }),
+    ...item.opcoes.map(o => opcao(o.codigo, o.descricao,
+      el("small", {}, el("b", { textContent: o.valor == null ? "Sem preço no cadastro" : reais(o.valor) }), ` · estoque ${o.estoque || "?"} · cód. ${o.codigo}`))),
+    opcao(null, "Deixar sem preço"),
+    el("div", { className: "conta" }, el("label", {}, "Quantidade", quantidade), item.unidade, conta));
+}
+
+function mostrarPedido(pedido) {
+  itens = pedido.itens;
+  const duvidas = itens.filter(i => i.opcoes.length);
+  const avisos = [...itens.filter(i => i.duvida && !i.opcoes.length).map(i => `${i.codigo || i.descricao}: ${i.duvida}`), ...pedido.avisos];
+  $("resumo").textContent = `Pedido com ${quantos(itens.length)}.` + (duvidas.length ? ` Escolha o produto certo em ${duvidas.length}:` : "");
+  $("duvidas").replaceChildren(...duvidas.map(cartao));
+  $("avisos").replaceChildren(...avisos.map(a => el("li", { textContent: a })));
+  $("conferir").hidden = !avisos.length;
+  $("statusBaixar").replaceChildren();
+  contarSemPreco();
+  $("resultado").hidden = false;
+  $("resumo").focus({ preventScroll: true });
+  $("resultado").scrollIntoView();
+  if (!duvidas.length) baixar();  // nada para escolher: a planilha já desce sozinha
+}
+
+async function baixar() {
+  for (const q of $("duvidas").querySelectorAll("[pattern]")) if (!q.reportValidity()) return;
+  const botao = $("baixar");
+  botao.disabled = true;
+  try {
+    const r = await enviar("/planilha", JSON.stringify(itens), "application/json");
+    if (!r.ok) return mostrar($("statusBaixar"), "er", await r.text());
+    const nome = (r.headers.get("Content-Disposition") || "").match(/filename="(.+)"/)?.[1] || "orcamento.xlsx";
+    el("a", { href: URL.createObjectURL(await r.blob()), download: nome }).click();
+    mostrar($("statusBaixar"), "ok", "Planilha baixada. Confira antes de enviar ao cliente.");
+  } catch (e) {
+    mostrar($("statusBaixar"), "er", "Sem conexão com o servidor. Tente de novo.");
+  } finally {
+    botao.disabled = false;
   }
 }
+$("baixar").onclick = baixar;
 
 $("gerar").onclick = async () => {
   const texto = $("texto").value.trim();
@@ -100,15 +179,7 @@ $("gerar").onclick = async () => {
     const r = arquivo ? await enviar("/orcamento", arquivo, arquivo.type, arquivo.name)
                       : await enviar("/orcamento", texto, "text/plain; charset=utf-8", "");
     if (!r.ok) return mostrar($("status"), "er", await r.text());
-    const blob = await r.blob();
-    const nome = (r.headers.get("Content-Disposition") || "").match(/filename="(.+)"/)?.[1] || "orcamento.xlsx";
-    const avisos = JSON.parse(decodeURIComponent(r.headers.get("X-Avisos") || "%5B%5D"));
-    const url = URL.createObjectURL(blob);
-    const a = Object.assign(document.createElement("a"), { href: url, download: nome });
-    a.click();
-    mostrar($("status"), "ok", `Pronto: ${r.headers.get("X-Itens")} itens. Confira antes de enviar ao cliente.`, avisos);
-    const de_novo = Object.assign(document.createElement("a"), { href: url, download: nome, textContent: "Baixar de novo" });
-    de_novo.className = "link"; $("status").append(de_novo);
+    mostrarPedido(await r.json());
     escolher(null); $("arquivo").value = ""; $("texto").value = "";
   } catch (e) {
     mostrar($("status"), "er", "Sem conexão com o servidor. Tente de novo.");

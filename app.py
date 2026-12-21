@@ -40,7 +40,7 @@ from collections import Counter, defaultdict
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, quote, unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 import anthropic
 from openpyxl import load_workbook
@@ -367,23 +367,33 @@ def mesmo_nome(item: dict, cad: dict) -> bool:
     return not item["descricao"] or not cad["descricao"] or any(len(t) > 2 and not t[0].isdigit() for t in comuns)
 
 
-def localizar(itens: list[dict], estoque: dict) -> tuple[list[dict | None], list[str]]:
-    """Produto do estoque de cada item, pelo código ou pelo nome, e os avisos (primeiro os itens sem preço).
+def mesmo_codigo(item: dict, cad: dict) -> bool:
+    """O código pedido é o do produto ou está escrito no nome dele (loja com código próprio). Pedido sem código também passa."""
+    codigo = normalizar(item["codigo"])
+    return codigo == normalizar(cad["codigo"]) or codigo in normalizar(cad["descricao"])
 
+
+def cotar(itens: list[dict]) -> tuple[list[dict], list[str]]:
+    """Acha no estoque o produto de cada item, pelo código ou pelo nome. Devolve os itens e os avisos.
+
+    Cada item ganha "produto" (código no cadastro) ou, se ficou None, "duvida" e "opcoes" para o vendedor escolher.
     Pelo nome, o Claude só aponta números da lista que o programa montou: produto e preço vêm sempre do estoque.
     """
+    estoque, vagas, conferir = carregar_estoque(), CFG["linha_final"] - CFG["linha_inicial"] + 1, []
+    if len(itens) > vagas:
+        conferir.append(f"pedido com {len(itens)} itens, o modelo só tem {vagas} linhas: o excedente ficou fora")
+        itens = itens[:vagas]
     nomes = [i["codigo"] or i["descricao"] for i in itens]
     do_codigo = [estoque.get(normalizar(i["codigo"])) if i["codigo"] else None for i in itens]
     achados = [cad if cad and mesmo_nome(i, cad) else None for i, cad in zip(itens, do_codigo)]
     # código igual com nome de outra coisa pode ser o número interno do cliente: sem preço até alguém conferir
-    sem_preco = {n: f"{nomes[n]}: " + (f"o código bate, mas o nome não: {rotulo(do_codigo[n])}" if do_codigo[n] else "não achei no estoque")
-                 for n, cad in enumerate(achados) if not cad}
-    pelo_nome, conferir = [], []
+    opcoes = {n: [do_codigo[n]] if do_codigo[n] else [] for n, cad in enumerate(achados) if not cad}
+    perguntas, pelo_nome = {}, []
 
     # shortcut: índice refeito a cada pedido (0,2 s com 50 mil produtos); guardar em memória se o estoque for bem maior
-    onde = indice(estoque) if sem_preco else {}
+    onde = indice(estoque) if opcoes else {}
     lista, ofertas = [], {}  # ofertas: número do produto na lista → (item, produto)
-    for n in sem_preco:
+    for n in opcoes:
         i = itens[n]
         candidatos = parecidos(termos_do_pedido(i), estoque, onde)
         if do_codigo[n] and do_codigo[n] not in candidatos:
@@ -402,40 +412,52 @@ def localizar(itens: list[dict], estoque: dict) -> tuple[list[dict | None], list
 
     for e in escolhas:
         n = e["item"] - 1
-        servem = [ofertas[o][1] for o in e["opcoes"] if o in ofertas and ofertas[o][0] == n][:4]
-        if not servem or n not in sem_preco:
+        servem = [ofertas[o][1] for o in dict.fromkeys(e["opcoes"]) if o in ofertas and ofertas[o][0] == n][:4]
+        if not servem or n not in opcoes:
             continue
-        codigo = normalizar(itens[n]["codigo"])
         # código diferente do pedido pode ser outra peça de mesmo nome, então nunca põe o preço sozinho
-        mesmo_codigo = codigo == normalizar(servem[0]["codigo"]) or codigo in normalizar(servem[0]["descricao"])
-        if len(servem) == 1 and not e["duvida"] and mesmo_codigo:
+        if len(servem) == 1 and not e["duvida"] and mesmo_codigo(itens[n], servem[0]):
             achados[n] = servem[0]
-            del sem_preco[n]
+            del opcoes[n]
             pelo_nome.append(f"{nomes[n]} → {rotulo(servem[0])}")
         else:
-            motivo = sem_preco[n] if codigo else f"{nomes[n]}: sem preço"
-            pergunta = e["duvida"] or ("Seria este?" if len(servem) == 1 else "Qual destes?")
-            sem_preco[n] = "\n• ".join([f"{motivo}. {pergunta}", *map(rotulo, servem)])
+            perguntas[n] = e["duvida"]
+            opcoes[n] = servem + [cad for cad in opcoes[n] if cad not in servem]
     if pelo_nome:
         conferir.append("\n• ".join(["Achei pelo nome, confira:", *pelo_nome]))
-    return achados, [*sem_preco.values(), *conferir]
+
+    itens = [{**i, "produto": cad["codigo"] if cad else None, "duvida": "", "opcoes": []} for i, cad in zip(itens, achados)]
+    for n, servem in opcoes.items():
+        motivo = "o código bate, mas o nome não" if do_codigo[n] else "não achei no estoque"
+        pergunta = perguntas.get(n) or ("Seria este?" if len(servem) == 1 else "Qual destes?")
+        itens[n]["duvida"] = motivo if not servem else f"{motivo}. {pergunta}" if itens[n]["codigo"] else pergunta
+        itens[n]["opcoes"] = [{**cad, "valor": num(cad["preco"])} for cad in servem]
+    return itens, conferir
 
 
-def montar_orcamento(itens: list[dict], para: str) -> tuple[Path, list[str]]:
+def em_texto(item: dict) -> str:
+    """Item sem preço na lista de conferir do WhatsApp (no site o vendedor toca na opção)."""
+    sem_preco = "sem preço. " if item["opcoes"] and not item["codigo"] else ""
+    return "\n• ".join([f"{item['codigo'] or item['descricao']}: {sem_preco}{item['duvida']}", *map(rotulo, item["opcoes"])])
+
+
+def planilha(itens: list[dict], para: str) -> Path:
+    """Itens de cotar() → modelo preenchido. Nome, preço e estoque saem sempre do cadastro, pelo código em "produto"."""
     estoque, col = carregar_estoque(), CFG["colunas"]
     wb = load_workbook(BASE / CFG["modelo_xlsx"])
     ws = wb.active
     ws[CFG["celula_data"]] = date.today().strftime("%d/%m/%Y")
-    avisos = []
-    vagas = CFG["linha_final"] - CFG["linha_inicial"] + 1
-    if len(itens) > vagas:
-        avisos.append(f"pedido com {len(itens)} itens, o modelo só tem {vagas} linhas: o excedente ficou fora")
-    achados, conferir = localizar(itens[:vagas], estoque)
-    for linha, item, cad in zip(range(CFG["linha_inicial"], CFG["linha_final"] + 1), itens, achados):
+    for linha, item in zip(range(CFG["linha_inicial"], CFG["linha_final"] + 1), itens):
+        cad = estoque.get(normalizar(item["produto"])) if item["produto"] else None
+        if item["produto"] and not cad:
+            raise ValueError(f"o produto {item['produto']} saiu do estoque, mande o pedido de novo")
         preco = num(cad["preco"]) if cad else None
-        ws[f"{col['codigo']}{linha}"] = item["codigo"] or (cad["codigo"] if cad else "")
-        ws[f"{col['descricao']}{linha}"] = cad["descricao"] if cad else item["descricao"]
-        ws[f"{col['qtd']}{linha}"] = item["quantidade"]
+        # opção escolhida no lugar de um código que não existe: vale o código do produto que tem esse preço
+        codigo = cad["codigo"] if cad and not (item["codigo"] and mesmo_codigo(item, cad)) else item["codigo"]
+        for coluna, texto in (("codigo", codigo), ("descricao", cad["descricao"] if cad else item["descricao"])):
+            celula = ws[f"{col[coluna]}{linha}"]
+            celula.value, celula.data_type = texto, "s"  # texto do cliente que começa com "=" não vira fórmula
+        ws[f"{col['qtd']}{linha}"] = float(item["quantidade"])
         ws[f"{col['estoque']}{linha}"] = num(cad["estoque"]) if cad else None
         if preco is not None:
             ws[f"{col['preco']}{linha}"] = preco
@@ -444,18 +466,15 @@ def montar_orcamento(itens: list[dict], para: str) -> tuple[Path, list[str]]:
     pasta.mkdir(exist_ok=True)
     saida = pasta / f"Orcamento_{date.today():%Y-%m-%d}_{re.sub(r'[^A-Za-z0-9]', '', para)}_{uuid.uuid4().hex[:4]}.xlsx"
     wb.save(saida)
-    return saida, avisos + conferir
+    return saida
 
 
 # ---------- fluxo ----------
-def gerar_orcamento(blocos: list[dict], quem: str) -> tuple[Path | None, list[str], int]:
-    """Pedido → (planilha, avisos, nº de itens). Sem itens: planilha None e o motivo nos avisos."""
+def ler_pedido(blocos: list[dict]) -> tuple[list[dict], list[str]]:
+    """Pedido → itens de cotar() e avisos. Sem itens, o motivo vem nos avisos."""
     lido = extrair_itens(blocos)
-    obs = [lido["observacao"]] if lido.get("observacao") else []
-    if not lido["itens"]:
-        return None, obs, 0
-    caminho, avisos = montar_orcamento(lido["itens"], quem)
-    return caminho, avisos + obs, len(lido["itens"])
+    itens, avisos = cotar(lido["itens"])
+    return itens, avisos + ([lido["observacao"]] if lido.get("observacao") else [])
 
 
 def processar(msg: dict):
@@ -477,11 +496,12 @@ def processar(msg: dict):
         blocos = conteudo_do_pedido(msg)
         if not blocos:
             return
-        caminho, avisos, n = gerar_orcamento(blocos, de[-4:])
-        if not caminho:
+        itens, avisos = ler_pedido(blocos)
+        if not itens:
             enviar_texto(de, "Não encontrei itens nessa mensagem. " + " ".join(avisos))
             return
-        enviar_documento(de, caminho, f"{n} itens. Confira antes de enviar ao cliente.")
+        enviar_documento(de, planilha(itens, de[-4:]), f"{len(itens)} itens. Confira antes de enviar ao cliente.")
+        avisos = [em_texto(i) for i in itens if i["duvida"]] + avisos
         if avisos:
             enviar_texto(de, "Conferir:\n- " + "\n- ".join(avisos))
     except Exception as e:  # o vendedor precisa saber que falhou, senão fica esperando
@@ -522,7 +542,7 @@ class Servidor(BaseHTTPRequestHandler):
 
     def do_POST(self):
         rota = urlparse(self.path).path
-        if rota in ("/orcamento", "/estoque"):
+        if rota in ("/orcamento", "/planilha", "/estoque"):
             self._site(rota)
         else:
             self._webhook()
@@ -553,11 +573,18 @@ class Servidor(BaseHTTPRequestHandler):
                 n = atualizar_estoque(dados, arquivo)
                 self._responder(200, f"Estoque atualizado: {n} produtos.")
                 return
-            blocos = blocos_de(dados, self.headers.get("Content-Type", ""), arquivo)
-            if not blocos:
-                self._responder(422, "Mande um arquivo ou o texto do pedido.")
+            if rota == "/orcamento":  # 1º passo: lê o pedido e devolve os itens, com as opções dos que têm dúvida
+                blocos = blocos_de(dados, self.headers.get("Content-Type", ""), arquivo)
+                if not blocos:
+                    self._responder(422, "Mande um arquivo ou o texto do pedido.")
+                    return
+                itens, avisos = ler_pedido(blocos)
+                if itens:
+                    self._responder(200, json.dumps({"itens": itens, "avisos": avisos}, ensure_ascii=False), "application/json")
+                else:
+                    self._responder(422, "Não encontrei itens nesse pedido. " + " ".join(avisos))
                 return
-            caminho, avisos, n = gerar_orcamento(blocos, nome)
+            caminho = planilha(json.loads(dados), nome)  # 2º passo: os mesmos itens, com o que o vendedor escolheu
         except (ValueError, csv.Error) as e:
             self._responder(422, f"Não deu certo: {e}")
             return
@@ -565,14 +592,9 @@ class Servidor(BaseHTTPRequestHandler):
             print(f"erro no site ({nome}): {e!r}")
             self._responder(500, "Não consegui montar esse orçamento. Tente de novo ou faça manualmente.")
             return
-        if not caminho:
-            self._responder(422, "Não encontrei itens nesse pedido. " + " ".join(avisos))
-            return
         self.send_response(200)
         self.send_header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         self.send_header("Content-Disposition", f'attachment; filename="{caminho.name}"')
-        self.send_header("X-Avisos", quote(json.dumps(avisos, ensure_ascii=False)))
-        self.send_header("X-Itens", str(n))
         self.end_headers()
         self.wfile.write(caminho.read_bytes())
 

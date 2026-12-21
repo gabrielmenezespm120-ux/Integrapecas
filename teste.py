@@ -1,5 +1,5 @@
 """Teste local sem WhatsApp e sem gastar API: o Claude é trocado por um extrator falso."""
-import hashlib, hmac, json, os, re, shutil, tempfile, threading, time, urllib.error, urllib.request
+import hashlib, hmac, io, json, os, re, shutil, tempfile, threading, time, urllib.error, urllib.request
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -15,13 +15,18 @@ assert app.num("1.234,50") == 1234.5 and app.num("") is None
 def item(codigo, descricao, quantidade=1, busca="", unidade=""):
     return {"codigo": codigo, "descricao": descricao, "busca": busca, "quantidade": quantidade, "unidade": unidade}
 
+def conferir(itens, avisos):
+    """A lista de conferir como vai no WhatsApp."""
+    return [app.em_texto(i) for i in itens if i["duvida"]] + avisos
+
 itens = [item("flt 1001", "filtro oleo", 2), item("", "PARAFUSO M8", 10)]
-caminho, avisos = app.montar_orcamento(itens, "5511999990000")
+cotados, avisos = app.cotar(itens)
+caminho = app.planilha(cotados, "5511999990000")
 ws = load_workbook(caminho).active
 assert ws["B9"].value == "flt 1001" and ws["C9"].value == "FILTRO DE OLEO MOTOR"
 assert ws["E9"].value == 48.9 and ws["F9"].value == 12 and ws["G9"].value == "=D9*E9"
 assert ws["C10"].value == "PARAFUSO M8" and ws["E10"].value is None
-assert avisos == ["PARAFUSO M8: não achei no estoque"], avisos
+assert conferir(cotados, avisos) == ["PARAFUSO M8: não achei no estoque"], (cotados, avisos)
 caminho.unlink()
 
 # 1b. sem código, acha pelo nome: a IA (falsa aqui) só escolhe entre os parecidos e o preço vem sempre do estoque
@@ -56,11 +61,15 @@ def ia(plano):
                 for n, (nomes, duvida) in plano.items()]
     return escolher
 
-def orcar(*pedido):
-    caminho, avisos = app.montar_orcamento(list(pedido), "teste")
+def preencher(itens):
+    caminho = app.planilha(itens, "teste")
     ws = load_workbook(caminho).active
     caminho.unlink()
-    return [tuple(ws[f"{c}{9 + n}"].value for c in "BCDEF") for n in range(len(pedido))], avisos
+    return [tuple(ws[f"{c}{9 + n}"].value for c in "BCDEF") for n in range(len(itens))]
+
+def orcar(*pedido):
+    itens, avisos = app.cotar(list(pedido))
+    return preencher(itens), conferir(itens, avisos)
 
 est = app.carregar_estoque()
 achar = lambda texto: [c["codigo"] for c in app.parecidos(app.termos_do_pedido(item("", texto)), est, app.indice(est))]
@@ -116,13 +125,54 @@ assert [l[3] for l in linhas] == [None, None] and avisos == ["CIMENTO 50KG: não
 app.escolher = ia({1: (["PAPEL A4 75G"], "")})
 linhas, avisos = orcar(item("5001", "PAPEL A4", 10))
 assert linhas == [("5001", "PAPEL A4", 10, None, None)], linhas
-assert avisos == ["5001: o código bate, mas o nome não: GRAMPEADOR 26/6 (cód. 5001, R$ 31,00, estoque 9)."
-                  " Seria este?\n• PAPEL A4 75G (cód. 5002, R$ 29,90, estoque 40)"], avisos
+assert avisos == ["5001: o código bate, mas o nome não. Qual destes?\n• PAPEL A4 75G (cód. 5002, R$ 29,90, estoque 40)"
+                  "\n• GRAMPEADOR 26/6 (cód. 5001, R$ 31,00, estoque 9)"], avisos
+app.escolher = ia({1: (["PAPEL A4 75G", "GRAMPEADOR 26/6"], "qual?")})
+assert [o["codigo"] for o in app.cotar([item("5001", "PAPEL A4")])[0][0]["opcoes"]] == ["5002", "5001"]  # sem repetir opção
+app.escolher = lambda texto: [{"item": 1, "opcoes": [1, 1], "duvida": ""}]                               # nem se a IA repetir
+assert orcar(item("", "CONTATOR 9A"))[0][0][3] == 189
 app.escolher = ia({})
-assert orcar(item("1020", "MANGUEIRA 50MM"))[0][0][3] is None  # ter só a medida igual não basta
+linhas, avisos = orcar(item("1020", "MANGUEIRA 50MM"))
+assert linhas[0][3] is None  # ter só a medida igual não basta
+assert avisos == ["1020: o código bate, mas o nome não. Seria este?\n• TUBO PVC ESG 50MM 6M (cód. 1020, R$ 62,90, estoque 30)"], avisos
 assert enviado[-1].count("TUBO PVC ESG 50MM 6M") == 1          # produto do código e parecido ao mesmo tempo: vai uma vez só
 app.escolher = ia({1: (["LA DE ACO 8UN"], "")})                # nome bem diferente, mas a IA confirma o produto do código
 assert orcar(item("6003", "BOMBRIL", 2))[0] == [("6003", "LA DE ACO 8UN", 2, 3.2, 80)]
+
+# no site, a dúvida vai com as opções separadas e o vendedor toca na certa
+app.escolher = ia({2: (["CIMENTO CP II 50KG VOTORAN", "CIMENTO CP IV 50KG CAUE"], "CP II ou CP IV?"), 3: (["FILTRO DE OLEO MOTOR"], "")})
+cotados, avisos = app.cotar([item("1020", "CANO DE ESGOTO", 3), item("", "CIMENTO 50KG", 10), item("FLT-9999", "FILTRO DE OLEO MOTOR", 2), item("", "PARAFUSO M8")])
+assert avisos == [] and [i["produto"] for i in cotados] == ["1020", None, None, None], (cotados, avisos)
+assert [i["duvida"] for i in cotados] == ["", "CP II ou CP IV?", "não achei no estoque. Seria este?", "não achei no estoque"], cotados
+assert [[(o["codigo"], o["valor"]) for o in i["opcoes"]] for i in cotados] == [[], [("2001", 38.9), ("2002", 36.5)], [("4001", 48.9)], []], cotados
+
+def tocar(produtos, **mais):
+    """O pedido vai ao navegador e volta com o que o vendedor tocou: {posição do item: código do produto}."""
+    itens = json.loads(json.dumps(cotados))
+    for n, codigo in produtos.items():
+        itens[n].update(produto=codigo, **mais)
+    return preencher(itens)
+
+assert tocar({}) == [("1020", "TUBO PVC ESG 50MM 6M", 3, 62.9, 30), (None, "CIMENTO 50KG", 10, None, None),
+                     ("FLT-9999", "FILTRO DE OLEO MOTOR", 2, None, None), (None, "PARAFUSO M8", 1, None, None)]  # sem tocar: em branco
+linhas = tocar({1: "2002", 2: "4001"})
+assert linhas[1] == ("2002", "CIMENTO CP IV 50KG CAUE", 10, 36.5, 90), linhas
+assert linhas[2] == ("4001", "FILTRO DE OLEO MOTOR", 2, 48.9, 12), linhas  # o código da planilha é o do produto vendido, não o que não existe
+assert tocar({1: "2001"}, quantidade="2.5")[1][2] == 2.5                    # pediu metro, vende rolo: a quantidade é corrigida na tela
+mentira = [{"codigo": "2001", "descricao": "X", "preco": "1,00", "estoque": "1", "valor": 1}]
+assert tocar({1: "2001"}, opcoes=mentira)[1] == ("2001", "CIMENTO CP II 50KG VOTORAN", 10, 38.9, 200)  # preço do navegador não vale
+try:
+    tocar({1: "8888"})
+    assert False, "produto que saiu do estoque virou linha sem preço, sem ninguém saber"
+except ValueError as e:
+    assert "8888" in str(e), e
+
+# texto do cliente que começa com "=" não vira fórmula no Excel do vendedor
+app.escolher = ia({})
+caminho = app.planilha(app.cotar([item("=1+1", "=HYPERLINK(1)")])[0], "teste")
+ws = load_workbook(caminho).active
+caminho.unlink()
+assert (ws["B9"].value, ws["B9"].data_type, ws["C9"].data_type) == ("=1+1", "s", "s"), (ws["B9"].data_type, ws["C9"].data_type)
 
 # tudo achado pelo código: não gasta a segunda consulta
 enviado.clear()
@@ -232,7 +282,6 @@ for f in novos:
 
 # 2b. site: login, página, orçamento por texto, estoque só para gerente
 import base64
-from urllib.parse import unquote
 os.environ.update(VENDEDORES="joao:senha1,maria:senha2", GERENTES="maria")
 
 def site(rota, corpo=None, login="joao:senha1", tipo="text/plain; charset=utf-8"):
@@ -250,9 +299,21 @@ assert site("/", login=None)[0] == 401
 assert site("/", login="joao:errada")[0] == 401
 st, _, html = site("/")
 assert st == 200 and "Gerar orçamento".encode() in html
-st, h, xlsx = site("/orcamento", "2 filtro FLT-1001".encode())
-assert st == 200 and xlsx[:2] == b"PK", (st, xlsx[:200])
-assert json.loads(unquote(h["X-Avisos"])) == [] and h["X-Itens"] == "1"
+st, _, corpo = site("/orcamento", "2 filtro FLT-1001".encode())
+pedido = json.loads(corpo)
+assert st == 200 and pedido["avisos"] == [] and [i["produto"] for i in pedido["itens"]] == ["FLT-1001"], (st, pedido)
+assert not set(saida.glob("*.xlsx")) - antes                       # a planilha só sai quando o vendedor pede
+st, h, xlsx = site("/planilha", json.dumps(pedido["itens"]).encode(), tipo="application/json")
+assert st == 200 and xlsx[:2] == b"PK" and "_joao_" in h["Content-Disposition"], (st, xlsx[:200])
+assert load_workbook(io.BytesIO(xlsx)).active["E9"].value == 48.9
+assert site("/planilha", b"[]", login=None)[0] == 401
+st, _, msg = site("/planilha", json.dumps([{**pedido["itens"][0], "produto": "SUMIU"}]).encode())
+assert st == 422 and "SUMIU" in msg.decode(), msg
+assert site("/planilha", b"isto nao e um pedido")[0] == 422
+ler, app.extrair_itens = app.extrair_itens, lambda blocos: {"itens": [], "observacao": "só um bom dia"}
+st, _, msg = site("/orcamento", b"bom dia")
+assert st == 422 and "só um bom dia" in msg.decode(), msg
+app.extrair_itens = ler
 assert site("/orcamento", b"", tipo="image/png")[0] == 422       # nada enviado
 st, _, msg = site("/orcamento", b"%PDF", tipo="application/zip")
 assert st == 422 and "não suportado" in msg.decode(), msg
@@ -269,11 +330,16 @@ app.extrair_itens = lambda blocos: recebido.extend(blocos) or {"itens": itens[:1
 app.processar({"id": "a4", "de": "5511999990000", "tipo": "audio", "texto": "",
                "media_id": "m1", "mime": "audio/ogg; codecs=opus", "arquivo": ""})
 assert "duas unidades do filtro FLT 1001" in recebido[0]["text"], recebido
+mandados, enviar = [], app.enviar_texto                            # o que ficou sem preço vai em texto, depois da planilha
+app.enviar_texto = lambda para, texto: mandados.append(texto)
+app.extrair_itens = lambda blocos: {"itens": itens, "observacao": "letra ruim no 2º item"}
+app.processar({"id": "a5", "de": "5511999990000", "tipo": "text", "texto": "2 filtros", "media_id": None, "mime": "", "arquivo": ""})
+assert mandados == ["Conferir:\n- PARAFUSO M8: não achei no estoque\n- letra ruim no 2º item"], mandados
+app.enviar_texto = enviar
 for f in set(saida.glob("*.xlsx")) - antes:
     f.unlink()
 
 # 4. atualização de estoque pelo WhatsApp (numa cópia, sem tocar no demo)
-import io
 from openpyxl import Workbook
 tmp = Path(tempfile.mkdtemp())
 shutil.copy(app.BASE / app.CFG["estoque_csv"], tmp / "estoque.csv")
