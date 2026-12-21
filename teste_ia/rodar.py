@@ -74,10 +74,11 @@ def rodar(p):
         lido = app.extrair_itens(b)
         itens, avisos = app.cotar(lido["itens"])
         achados = [ESTOQUE[app.normalizar(i["produto"])] if i["produto"] else None for i in itens]
-        perguntas = {n: app.em_texto(i) for n, i in enumerate(itens) if i["duvida"]}
+        perguntas = {n: app.em_texto([i])[0] for n, i in enumerate(itens) if i["duvida"]}
+        avisos = app.em_texto(itens) + avisos
     except Exception as e: erro = repr(e)[:300]; achados = [None] * len(lido["itens"])
     seg = time.time() - t
-    return dict(nome=p["nome"], segundos=seg, erro=erro, lido=lido, avisos=[*perguntas.values(), *avisos], passos=[x[1] for x in visto.passos], lista=[x[0][0].get("text", "")[:6000] for x in visto.passos[1:]], conferido=conferir(p, lido["itens"], achados, perguntas))
+    return dict(nome=p["nome"], segundos=seg, erro=erro, lido=lido, avisos=avisos, passos=[x[1] for x in visto.passos], lista=[x[0][0].get("text", "")[:6000] for x in visto.passos[1:]], conferido=conferir(p, lido["itens"], achados, perguntas))
 
 if __name__ == "__main__":
     so = [x for x in arg("so").split(",") if x]; escolhidos = [p for p in PEDIDOS if not so or any(s in p["nome"] for s in so)] * int(arg("vezes", "1"))

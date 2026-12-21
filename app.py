@@ -376,19 +376,19 @@ def mesmo_codigo(item: dict, cad: dict) -> bool:
 def cotar(itens: list[dict]) -> tuple[list[dict], list[str]]:
     """Acha no estoque o produto de cada item, pelo código ou pelo nome. Devolve os itens e os avisos.
 
-    Cada item ganha "produto" (código no cadastro) ou, se ficou None, "duvida" e "opcoes" para o vendedor escolher.
+    Cada item ganha "produto" (código no cadastro; None = sem preço), "duvida" e "opcoes" para o vendedor escolher.
+    Achado pelo nome não tem dúvida, mas leva as opções para trocar: ele primeiro e depois os parecidos.
     Pelo nome, o Claude só aponta números da lista que o programa montou: produto e preço vêm sempre do estoque.
     """
     estoque, vagas, conferir = carregar_estoque(), CFG["linha_final"] - CFG["linha_inicial"] + 1, []
     if len(itens) > vagas:
         conferir.append(f"pedido com {len(itens)} itens, o modelo só tem {vagas} linhas: o excedente ficou fora")
         itens = itens[:vagas]
-    nomes = [i["codigo"] or i["descricao"] for i in itens]
     do_codigo = [estoque.get(normalizar(i["codigo"])) if i["codigo"] else None for i in itens]
     achados = [cad if cad and mesmo_nome(i, cad) else None for i, cad in zip(itens, do_codigo)]
     # código igual com nome de outra coisa pode ser o número interno do cliente: sem preço até alguém conferir
     opcoes = {n: [do_codigo[n]] if do_codigo[n] else [] for n, cad in enumerate(achados) if not cad}
-    perguntas, pelo_nome = {}, []
+    perguntas = {}
 
     # shortcut: índice refeito a cada pedido (0,2 s com 50 mil produtos); guardar em memória se o estoque for bem maior
     onde = indice(estoque) if opcoes else {}
@@ -413,32 +413,37 @@ def cotar(itens: list[dict]) -> tuple[list[dict], list[str]]:
     for e in escolhas:
         n = e["item"] - 1
         servem = [ofertas[o][1] for o in dict.fromkeys(e["opcoes"]) if o in ofertas and ofertas[o][0] == n][:4]
-        if not servem or n not in opcoes:
+        if not servem or achados[n]:
             continue
         # código diferente do pedido pode ser outra peça de mesmo nome, então nunca põe o preço sozinho
         if len(servem) == 1 and not e["duvida"] and mesmo_codigo(itens[n], servem[0]):
             achados[n] = servem[0]
-            del opcoes[n]
-            pelo_nome.append(f"{nomes[n]} → {rotulo(servem[0])}")
+            outros = [cad for m, cad in ofertas.values() if m == n and mesmo_nome(itens[n], cad)]
         else:
-            perguntas[n] = e["duvida"]
-            opcoes[n] = servem + [cad for cad in opcoes[n] if cad not in servem]
-    if pelo_nome:
-        conferir.append("\n• ".join(["Achei pelo nome, confira:", *pelo_nome]))
+            perguntas[n], outros = e["duvida"], opcoes[n]
+        opcoes[n] = servem + [cad for cad in outros if cad not in servem]
 
     itens = [{**i, "produto": cad["codigo"] if cad else None, "duvida": "", "opcoes": []} for i, cad in zip(itens, achados)]
     for n, servem in opcoes.items():
-        motivo = "o código bate, mas o nome não" if do_codigo[n] else "não achei no estoque"
-        pergunta = perguntas.get(n) or ("Seria este?" if len(servem) == 1 else "Qual destes?")
-        itens[n]["duvida"] = motivo if not servem else f"{motivo}. {pergunta}" if itens[n]["codigo"] else pergunta
         itens[n]["opcoes"] = [{**cad, "valor": num(cad["preco"])} for cad in servem]
+        if not achados[n]:
+            motivo = "o código bate, mas o nome não" if do_codigo[n] else "não achei no estoque"
+            pergunta = perguntas.get(n) or ("Seria este?" if len(servem) == 1 else "Qual destes?")
+            itens[n]["duvida"] = motivo if not servem else f"{motivo}. {pergunta}" if itens[n]["codigo"] else pergunta
     return itens, conferir
 
 
-def em_texto(item: dict) -> str:
-    """Item sem preço na lista de conferir do WhatsApp (no site o vendedor toca na opção)."""
-    sem_preco = "sem preço. " if item["opcoes"] and not item["codigo"] else ""
-    return "\n• ".join([f"{item['codigo'] or item['descricao']}: {sem_preco}{item['duvida']}", *map(rotulo, item["opcoes"])])
+def em_texto(itens: list[dict]) -> list[str]:
+    """Itens de cotar() → lista de conferir do WhatsApp (no site o vendedor toca na opção)."""
+    linhas, pelo_nome = [], ["Achei pelo nome, confira:"]
+    for i in itens:
+        nome = i["codigo"] or i["descricao"]
+        if i["duvida"]:
+            sem_preco = "sem preço. " if i["opcoes"] and not i["codigo"] else ""
+            linhas.append("\n• ".join([f"{nome}: {sem_preco}{i['duvida']}", *map(rotulo, i["opcoes"])]))
+        elif i["opcoes"]:
+            pelo_nome.append(f"{nome} → {rotulo(i['opcoes'][0])}")
+    return linhas + (["\n• ".join(pelo_nome)] if len(pelo_nome) > 1 else [])
 
 
 def planilha(itens: list[dict], para: str) -> Path:
@@ -501,7 +506,7 @@ def processar(msg: dict):
             enviar_texto(de, "Não encontrei itens nessa mensagem. " + " ".join(avisos))
             return
         enviar_documento(de, planilha(itens, de[-4:]), f"{len(itens)} itens. Confira antes de enviar ao cliente.")
-        avisos = [em_texto(i) for i in itens if i["duvida"]] + avisos
+        avisos = em_texto(itens) + avisos
         if avisos:
             enviar_texto(de, "Conferir:\n- " + "\n- ".join(avisos))
     except Exception as e:  # o vendedor precisa saber que falhou, senão fica esperando

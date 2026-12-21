@@ -23,23 +23,33 @@
   h2 { font-size:1.1rem; margin:0; outline:none; }
   fieldset { border:0; border-top:1px solid var(--bd); margin:16px 0 0; padding:16px 0 0; min-width:0; overflow-wrap:anywhere; }
   legend { float:left; width:100%; padding:0; font-weight:600; }
-  .duvida { clear:both; margin:0; color:var(--warn); }
+  .duvida, fieldset details { clear:both; }
+  .duvida { margin:0; color:var(--warn); }
   .duvida::first-letter { text-transform:uppercase; }
   .opcao { display:flex; gap:12px; align-items:center; min-height:48px; margin-top:8px; padding:10px 12px; border:1px solid var(--bd); border-radius:10px; cursor:pointer; }
   .opcao:has(:checked) { border-color:var(--ac); box-shadow:inset 0 0 0 1px var(--ac); }
   .opcao input { flex:none; width:20px; height:20px; margin:0; accent-color:var(--ac); }
   .opcao small { display:block; font-size:.9rem; color:var(--mut); }
   .opcao b { color:var(--tx); }
+  .opcao small span { display:inline-block; }  /* o código não se parte no hífen */
   .conta { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; margin-top:12px; }
   .conta input { width:5em; margin-left:8px; padding:8px 10px; border:1px solid var(--bd); border-radius:8px; background:transparent; color:var(--tx); font:inherit; }
   /* espaço sempre reservado: se a tela se mexer ao tocar, o próximo toque pega a opção errada */
   .conta output { flex-basis:100%; min-height:1.45em; }
-  #conferir { border-top:1px solid var(--bd); margin-top:16px; padding-top:16px; }
+  #achados, #conferir { border-top:1px solid var(--bd); margin-top:16px; padding-top:16px; }
+  #achados fieldset { border:0; margin-top:12px; padding:0; }
+  #achados legend { margin-bottom:8px; }
   #faltam { min-height:1.45em; margin:16px 0 0; color:var(--warn); }
   .ok { color:var(--ok); font-weight:600; } .er { color:var(--er); font-weight:600; }
   ul.avisos { margin:8px 0 0; padding-left:20px; color:var(--warn); }
   ul.avisos li { white-space:pre-line; margin-bottom:8px; }
   details summary { cursor:pointer; color:var(--mut); }
+  summary.opcao { color:var(--tx); }
+  summary.opcao::-webkit-details-marker { display:none; }
+  summary.opcao::after { content:"Trocar"; flex:none; margin-left:auto; color:var(--ac); font-weight:600; }
+  details[open] > summary.opcao::after { content:"Fechar"; }
+  /* aberto, o texto é fixo: se mudasse a cada toque, as opções embaixo sairiam do lugar */
+  details[open] > summary.opcao > :first-child, details:not([open]) > summary.opcao > :nth-child(2) { display:none; }
   input[type=file] { margin-top:10px; max-width:100%; }
 </style>
 </head>
@@ -63,6 +73,7 @@
   <section class="card" id="resultado" hidden>
     <h2 id="resumo" tabindex="-1"></h2>
     <div id="duvidas"></div>
+    <div id="achados">Achei pelo nome. Se não for o certo, troque:<div id="trocas"></div></div>
     <div id="conferir">Conferir:<ul class="avisos" id="avisos"></ul></div>
     <p id="faltam" aria-live="polite"></p>
     <button id="baixar">Baixar orçamento</button>
@@ -114,33 +125,38 @@ function contarSemPreco() {
   $("faltam").textContent = n ? `${quantos(n)} sem preço na planilha.` : "";
 }
 
-// item com dúvida: o vendedor toca no produto certo e acerta a quantidade; a resposta fica no próprio item
-function cartao(item, n) {
-  const conta = el("output", {});
+const dados = o => el("small", {}, el("b", { textContent: o.valor == null ? "Sem preço no cadastro" : reais(o.valor) }), ` · estoque ${o.estoque || "?"} · `, el("span", { textContent: `cód. ${o.codigo}` }));
+
+// item com dúvida, ou achado pelo nome (vem fechado, com Trocar): o vendedor toca no produto certo e acerta a quantidade; a resposta fica no próprio item
+function cartao(item) {
+  const escolhido = el("span", {}), conta = el("output", {});
   const quantidade = el("input", { inputMode: "decimal", required: true, pattern: "\\d+(,\\d+)?", title: "Só o número, com vírgula se precisar. Ex.: 2,5",
-                                   value: String(item.quantidade).replace(".", ","), oninput: somar });
-  function somar() {
+                                   value: String(item.quantidade).replace(".", ","), oninput: atualizar });
+  function atualizar() {
     item.quantidade = Number(quantidade.value.replace(",", "."));
-    const valor = item.opcoes.find(o => o.codigo === item.produto)?.valor;
-    conta.textContent = valor != null && quantidade.checkValidity() ? `× ${reais(valor)} = ${reais(item.quantidade * valor)}` : "";
+    const o = item.opcoes.find(o => o.codigo === item.produto);
+    escolhido.replaceChildren(...o ? [`${quantidade.value} ${item.unidade} × ${o.descricao}`, dados(o)] : ["Sem preço na planilha"]);
+    conta.textContent = o?.valor != null && quantidade.checkValidity() ? `× ${reais(o.valor)} = ${reais(item.quantidade * o.valor)}` : "";
   }
   const opcao = (codigo, ...texto) => el("label", { className: "opcao" },
-    el("input", { type: "radio", name: `item${n}`, onchange: () => { item.produto = codigo; somar(); contarSemPreco(); } }), el("span", {}, ...texto));
-  return el("fieldset", {},
-    el("legend", { textContent: `${item.codigo} ${item.descricao}`.trim() }),
-    el("p", { className: "duvida", textContent: item.duvida }),
-    ...item.opcoes.map(o => opcao(o.codigo, o.descricao,
-      el("small", {}, el("b", { textContent: o.valor == null ? "Sem preço no cadastro" : reais(o.valor) }), ` · estoque ${o.estoque || "?"} · cód. ${o.codigo}`))),
-    opcao(null, "Deixar sem preço"),
-    el("div", { className: "conta" }, el("label", {}, "Quantidade", quantidade), item.unidade, conta));
+    el("input", { type: "radio", name: `item${itens.indexOf(item)}`, checked: codigo && codigo === item.produto,
+                  onchange: () => { item.produto = codigo; atualizar(); contarSemPreco(); } }), el("span", {}, ...texto));
+  const corpo = [...item.opcoes.map(o => opcao(o.codigo, o.descricao, dados(o))), opcao(null, "Deixar sem preço"),
+    el("div", { className: "conta" }, el("label", {}, "Quantidade", quantidade), item.unidade, conta)];
+  atualizar();
+  return el("fieldset", {}, el("legend", { textContent: `${item.codigo} ${item.descricao}`.trim() }), ...item.duvida
+    ? [el("p", { className: "duvida", textContent: item.duvida }), ...corpo]
+    : [el("details", {}, el("summary", { className: "opcao" }, escolhido, el("span", { textContent: "Toque no produto certo:" })), ...corpo)]);
 }
 
 function mostrarPedido(pedido) {
   itens = pedido.itens;
-  const duvidas = itens.filter(i => i.opcoes.length);
+  const duvidas = itens.filter(i => i.duvida && i.opcoes.length), achados = itens.filter(i => !i.duvida && i.opcoes.length);
   const avisos = [...itens.filter(i => i.duvida && !i.opcoes.length).map(i => `${i.codigo || i.descricao}: ${i.duvida}`), ...pedido.avisos];
   $("resumo").textContent = `Pedido com ${quantos(itens.length)}.` + (duvidas.length ? ` Escolha o produto certo em ${duvidas.length}:` : "");
   $("duvidas").replaceChildren(...duvidas.map(cartao));
+  $("trocas").replaceChildren(...achados.map(cartao));
+  $("achados").hidden = !achados.length;
   $("avisos").replaceChildren(...avisos.map(a => el("li", { textContent: a })));
   $("conferir").hidden = !avisos.length;
   $("statusBaixar").replaceChildren();
@@ -148,11 +164,14 @@ function mostrarPedido(pedido) {
   $("resultado").hidden = false;
   $("resumo").focus({ preventScroll: true });
   $("resultado").scrollIntoView();
-  if (!duvidas.length) baixar();  // nada para escolher: a planilha já desce sozinha
+  if (!duvidas.length && !achados.length) baixar();  // nada para escolher nem trocar: a planilha já desce sozinha
 }
 
 async function baixar() {
-  for (const q of $("duvidas").querySelectorAll("[pattern]")) if (!q.reportValidity()) return;
+  for (const q of $("resultado").querySelectorAll("[pattern]")) if (!q.checkValidity()) {
+    q.closest("details")?.setAttribute("open", "");  // com o item fechado, o navegador não consegue mostrar o aviso
+    return q.reportValidity();
+  }
   const botao = $("baixar");
   botao.disabled = true;
   try {

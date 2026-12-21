@@ -17,7 +17,7 @@ def item(codigo, descricao, quantidade=1, busca="", unidade=""):
 
 def conferir(itens, avisos):
     """A lista de conferir como vai no WhatsApp."""
-    return [app.em_texto(i) for i in itens if i["duvida"]] + avisos
+    return app.em_texto(itens) + avisos
 
 itens = [item("flt 1001", "filtro oleo", 2), item("", "PARAFUSO M8", 10)]
 cotados, avisos = app.cotar(itens)
@@ -166,6 +166,19 @@ try:
     assert False, "produto que saiu do estoque virou linha sem preço, sem ninguém saber"
 except ValueError as e:
     assert "8888" in str(e), e
+
+# achado pelo nome: já vem com o produto, e o vendedor pode trocar por um parecido com o mesmo toque
+app.escolher = ia({1: (["TUBO PVC ESG 50MM 6M"], "")})
+cotados, avisos = app.cotar([item("", "CANO DE ESGOTO 50MM", 3, "TUBO PVC ESGOTO")])
+assert (cotados[0]["produto"], cotados[0]["duvida"], avisos) == ("1020", "", []), (cotados, avisos)  # no site é um cartão, não um aviso
+assert [o["codigo"] for o in cotados[0]["opcoes"]] == ["1020", "1021", "1010"], cotados  # o achado primeiro; igual só na medida (CIMENTO 50KG) não entra
+assert tocar({}) == [("1020", "TUBO PVC ESG 50MM 6M", 3, 62.9, 30)]
+assert tocar({0: "1010"}, quantidade=2) == [("1010", "TUBO PVC SOLD 50MM 6M", 2, 89.9, 12)]
+assert tocar({0: None}) == [(None, "CANO DE ESGOTO 50MM", 3, None, None)]
+# a IA respondeu duas vezes o mesmo item: vale a primeira certeza, sem misturar as opções
+app.escolher = lambda texto: [{"item": 1, "opcoes": [2], "duvida": ""}, {"item": 1, "opcoes": [1], "duvida": "qual?"}]
+repetido = app.cotar([item("", "CIMENTO 50KG")])[0][0]
+assert (repetido["produto"], repetido["duvida"], repetido["opcoes"][0]["codigo"]) == ("2001", "", "2001"), repetido
 
 # texto do cliente que começa com "=" não vira fórmula no Excel do vendedor
 app.escolher = ia({})
