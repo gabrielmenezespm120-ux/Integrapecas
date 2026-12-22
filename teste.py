@@ -149,6 +149,9 @@ cotados, avisos = app.cotar([item("1020", "CANO DE ESGOTO", 3), item("", "CIMENT
 assert avisos == [] and [i["produto"] for i in cotados] == ["1020", None, None, None], (cotados, avisos)
 assert [i["duvida"] for i in cotados] == ["", "CP II ou CP IV?", "não achei no estoque. Seria este?", "não achei no estoque"], cotados
 assert [[(o["codigo"], o["valor"]) for o in i["opcoes"]] for i in cotados] == [[], [("2001", 38.9), ("2002", 36.5)], [("4001", 48.9)], []], cotados
+# a tabela da tela mostra o pedido inteiro: o que foi achado pelo código não tem opções, mas também vai com nome, preço e estoque
+assert [i["cadastro"] and [i["cadastro"][k] for k in ("codigo", "descricao", "valor", "saldo")] for i in cotados] == [["1020", "TUBO PVC ESG 50MM 6M", 62.9, 30], None, None, None], cotados
+assert [o["saldo"] for o in cotados[1]["opcoes"]] == [200, 90], cotados
 
 def tocar(produtos, **mais):
     """O pedido vai ao navegador e volta com o que o vendedor tocou: {posição do item: código do produto}."""
@@ -406,7 +409,7 @@ assert len(novos) == 1, novos
 for f in novos:
     f.unlink()
 
-# 2b. site: login, página, orçamento por texto, estoque só para gerente
+# 2b. site: apresentação aberta, login, página, orçamento por texto, estoque só para gerente
 import base64
 os.environ.update(VENDEDORES="joao:senha1,maria:senha2", GERENTES="maria")
 
@@ -421,9 +424,15 @@ def site(rota, corpo=None, login="joao:senha1", tipo="text/plain; charset=utf-8"
     except urllib.error.HTTPError as e:
         return e.code, e.headers, e.read()
 
-assert site("/", login=None)[0] == 401
-assert site("/", login="joao:errada")[0] == 401
-st, _, html = site("/")
+st, _, html = site("/", login=None)                                # quem visita vê a apresentação, com o botão para o vendedor entrar
+assert st == 200 and "O orçamento sai pronto".encode() in html and b'href="/entrar"' in html, st
+st, h, logo = site("/marca/logo.svg", login=None)
+assert st == 200 and h["Content-Type"] == "image/svg+xml" and logo.startswith(b"<svg"), st
+for rota in ("/config.json", "/app.py", "/pagina.html", "/demo/estoque.csv", "/layouts/b-documento.html", "/marca/../../config.json", "/marca/"):
+    assert site(rota, login=None)[0] == site(rota)[0] == 404, rota  # o resto da pasta não sai nem com senha
+assert site("/entrar", login=None)[0] == 401
+assert site("/entrar", login="joao:errada")[0] == 401
+st, _, html = site("/entrar")
 assert st == 200 and "Gerar orçamento".encode() in html
 st, _, corpo = site("/orcamento", "2 filtro FLT-1001".encode())
 pedido = json.loads(corpo)

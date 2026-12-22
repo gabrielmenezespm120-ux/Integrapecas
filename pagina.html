@@ -4,87 +4,186 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FastQuote</title>
+<link rel="icon" type="image/svg+xml" href="/marca/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-  :root { color-scheme:light dark; --bg:#f6f7f9; --card:#fff; --tx:#1b1f24; --mut:#5b6470; --bd:#d5dae1; --ac:#1f6feb; --ok:#1a7f37; --er:#cf222e; --warn:#9a6700; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#0f1216; --card:#181c22; --tx:#e6e9ee; --mut:#9aa4b2; --bd:#2d333b; --ac:#4c8dff; --ok:#3fb950; --er:#ff6b6b; --warn:#d29922; } }
+  /* mesmas cores, letras e formas da apresentação (layouts/a-catalogo.html), mais o modo escuro */
+  :root { color-scheme:light dark; --chapa:#EEF1F3; --branco:#FFFFFF; --lado:#F7F9FA; --tinta:#15202B; --aco:#5B6B7A; --linha:#C9D1D8; --sinal:#F5B700;
+          --malha:rgba(201,209,216,.35); --bt:#15202B; --bt-tx:#FFFFFF; --nota:#2C4A66; --nota-bg:#E6EEF6;
+          --ok:#1E7A46; --ok-bg:#DDF1E4; --alerta:#B54708; --alerta-bg:#FDEBD3; --erro:#B42318; --erro-bg:#FDE2E0; }
+  @media (prefers-color-scheme: dark) { :root { --chapa:#101922; --branco:#1A2733; --lado:#15202B; --tinta:#EEF1F3; --aco:#A9B7C4; --linha:#34485C;
+          --malha:rgba(201,209,216,.07); --bt:#F5B700; --bt-tx:#15202B; --nota:#BFD6EA; --nota-bg:#24405A;
+          --ok:#8FE0B0; --ok-bg:#1C4530; --alerta:#FFC78A; --alerta-bg:#53340F; --erro:#FFB3AC; --erro-bg:#5A2420; } }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--tx); font:16px/1.45 system-ui, sans-serif; }
-  main { max-width:560px; margin:0 auto; padding:24px 16px 48px; }
-  h1 { font-size:1.4rem; margin:0 0 4px; }
-  p.sub { color:var(--mut); margin:0 0 20px; }
-  .card { background:var(--card); border:1px solid var(--bd); border-radius:12px; padding:16px; margin-bottom:16px; }
-  #zona { border:2px dashed var(--bd); border-radius:10px; padding:28px 12px; text-align:center; cursor:pointer; color:var(--mut); }
-  #zona.ativa { border-color:var(--ac); color:var(--tx); }
-  #zona strong { color:var(--tx); display:block; margin-bottom:4px; }
-  textarea { width:100%; min-height:90px; margin-top:12px; padding:10px; border:1px solid var(--bd); border-radius:8px; background:transparent; color:var(--tx); font:inherit; }
-  button { width:100%; margin-top:12px; padding:14px; border:0; border-radius:10px; background:var(--ac); color:#fff; font:600 1rem system-ui, sans-serif; cursor:pointer; }
+  [hidden] { display:none !important; }
+  body { margin:0; background:var(--chapa); color:var(--tinta); font:17px/1.5 Barlow, system-ui, sans-serif; }
+  h1, h2, h3, .marca, .total, #zona strong { font-family:"Barlow Condensed", sans-serif; font-weight:700; line-height:1.05; letter-spacing:-.01em; margin:0; }
+  :focus-visible { outline:3px solid var(--tinta); outline-offset:2px; }
+  .wrap { max-width:1160px; margin:0 auto; padding-left:16px; padding-right:16px; }
+
+  header { border-bottom:1px solid var(--linha); background:var(--chapa); position:sticky; top:0; z-index:5; }
+  .marca { display:flex; align-items:center; gap:10px; height:64px; font-size:22px; }
+  .logo { width:36px; height:36px; }
+  .logo .r { fill:none; stroke:var(--sinal); stroke-width:4; stroke-linecap:round; animation:vento .9s linear infinite; }
+  .logo .r2 { animation-delay:-.3s; } .logo .r3 { animation-delay:-.6s; }
+  .logo .folha { fill:var(--tinta); stroke:var(--tinta); stroke-width:2; stroke-linejoin:round; }
+  .logo .dobra { fill:var(--chapa); }
+  .logo .raio { fill:var(--sinal); animation:faisca 2.4s infinite; }
+  .logo .corpo { animation:corre .45s ease-in-out infinite alternate; }
+  @keyframes vento { 0% { transform:translateX(6px); opacity:0; } 25% { opacity:1; } 100% { transform:translateX(-7px); opacity:0; } }
+  @keyframes corre { from { transform:translateY(.8px); } to { transform:translateY(-1.2px); } }
+  @keyframes faisca { 0%, 88%, 100% { opacity:1; } 92% { opacity:.35; } }
+  @keyframes marca { from { background:var(--sinal); } }
+  @media (prefers-reduced-motion: reduce) { * { animation:none !important; } }
+
+  main { padding-top:32px; padding-bottom:72px; }
+  h1 { font-size:clamp(42px, 5.6vw, 72px); }
+  #topo p { max-width:36ch; margin:12px 0 24px; font-size:19px; color:var(--aco); }
+  .cartao { background:var(--branco); border:1px solid var(--linha); border-radius:6px; padding:16px; }
+  #envio { background-image:linear-gradient(var(--malha) 1px, transparent 1px), linear-gradient(90deg, var(--malha) 1px, transparent 1px); background-size:24px 24px; }
+  #zona { padding:30px 14px; text-align:center; cursor:pointer; color:var(--aco); background:var(--branco); border:2px dashed var(--aco); border-radius:4px; }
+  #zona strong { display:block; margin-bottom:6px; font-size:26px; color:var(--tinta); overflow-wrap:anywhere; }
+  #zona.ativa { border:2px solid var(--tinta); box-shadow:6px 6px 0 var(--sinal); }
+  #envio label { display:block; margin:16px 0 6px; font-weight:500; }
+  textarea, .conta input { font:inherit; color:var(--tinta); background:var(--branco); border:1px solid var(--aco); border-radius:4px; padding:10px 12px; }
+  textarea { display:block; width:100%; min-height:96px; }
+  ::placeholder { color:var(--aco); opacity:1; }
+  button { width:100%; min-height:52px; margin-top:14px; font:600 17px Barlow, system-ui, sans-serif; color:var(--bt-tx); background:var(--bt); border:2px solid var(--bt); border-radius:4px; cursor:pointer; }
+  button:hover { filter:brightness(1.15); }
   button:disabled { opacity:.6; cursor:wait; }
-  #status, #statusBaixar { margin-top:12px; }
-  h2 { font-size:1.1rem; margin:0; outline:none; }
-  fieldset { border:0; border-top:1px solid var(--bd); margin:16px 0 0; padding:16px 0 0; min-width:0; overflow-wrap:anywhere; }
+  .vazio { color:var(--tinta); background:none; border-color:var(--tinta); }
+  .ok, .er { margin-top:12px; font-weight:600; } .ok { color:var(--ok); } .er { color:var(--erro); }
+
+  #gerente { margin-top:32px; padding:18px 0; border-top:1px solid var(--linha); }
+  #gerente summary { display:flex; justify-content:space-between; gap:16px; font-weight:600; cursor:pointer; list-style:none; }
+  #gerente summary::after { content:"+"; font:700 24px/1 "Barlow Condensed", sans-serif; } #gerente[open] summary::after { content:"–"; }
+  input[type=file] { margin-top:14px; max-width:100%; font:inherit; }
+
+  /* o orçamento: o que precisa de atenção e a tabela com o que vai na planilha */
+  #resultado { margin-top:40px; scroll-margin-top:88px; }
+  h2 { font-size:34px; } h2:focus-visible { outline:none; }  /* recebe o foco só para o leitor de tela anunciar o resultado */
+  h3 { font-size:24px; }
+  #atencao > div { margin-top:24px; }
+  #atencao > div > p { margin:4px 0 0; color:var(--aco); }
+  fieldset { margin:12px 0 0; padding:14px; min-width:0; overflow-wrap:anywhere; background:var(--branco); border:1px solid var(--linha); border-left:4px solid var(--erro); }
+  fieldset:has([type=radio]:checked) { border-left-color:var(--ok); }
   legend { float:left; width:100%; padding:0; font-weight:600; }
   .duvida, fieldset details { clear:both; }
-  .duvida { margin:0; color:var(--warn); }
+  .duvida { margin:0; color:var(--alerta); font-weight:500; }
   .duvida::first-letter { text-transform:uppercase; }
-  .opcao { display:flex; gap:12px; align-items:center; min-height:48px; margin-top:8px; padding:10px 12px; border:1px solid var(--bd); border-radius:10px; cursor:pointer; }
-  .opcao:has(:checked) { border-color:var(--ac); box-shadow:inset 0 0 0 1px var(--ac); }
-  .opcao input { flex:none; width:20px; height:20px; margin:0; accent-color:var(--ac); }
-  .opcao small { display:block; font-size:.9rem; color:var(--mut); }
-  .opcao b { color:var(--tx); }
-  .opcao small span { display:inline-block; }  /* o código não se parte no hífen */
-  .opcao em { display:block; font-style:normal; color:var(--ok); }
-  .conta { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; margin-top:12px; }
-  .conta input { width:5em; margin-left:8px; padding:8px 10px; border:1px solid var(--bd); border-radius:8px; background:transparent; color:var(--tx); font:inherit; }
+  .opcao { display:flex; gap:12px; align-items:center; min-height:48px; margin-top:8px; padding:10px 12px; line-height:1.35; border:1px solid var(--linha); border-radius:4px; cursor:pointer; }
+  .opcao:hover { border-color:var(--aco); }
+  .opcao:has(:checked) { border-color:var(--tinta); box-shadow:inset 5px 0 0 var(--sinal); }
+  .opcao input { flex:none; width:20px; height:20px; margin:0; accent-color:var(--tinta); }
+  .opcao small, summary small { display:block; font-size:15px; color:var(--aco); }
+  small b { font-weight:600; color:var(--tinta); }
+  small span { display:inline-block; }  /* o código não se parte no hífen */
+  small em { display:block; width:fit-content; margin-top:4px; padding:1px 7px; font-size:13px; font-style:normal; font-weight:600; color:var(--nota); background:var(--nota-bg); border-radius:3px; }
+  .conta { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; margin-top:14px; }
+  .conta input { width:5em; margin-left:8px; }
   /* espaço sempre reservado: se a tela se mexer ao tocar, o próximo toque pega a opção errada */
-  .conta output { flex-basis:100%; min-height:1.45em; }
-  #achados, #conferir { border-top:1px solid var(--bd); margin-top:16px; padding-top:16px; }
-  #achados fieldset { border:0; margin-top:12px; padding:0; }
-  #achados legend { margin-bottom:8px; }
-  #faltam { min-height:1.45em; margin:16px 0 0; color:var(--warn); }
-  .ok { color:var(--ok); font-weight:600; } .er { color:var(--er); font-weight:600; }
-  ul.avisos { margin:8px 0 0; padding-left:20px; color:var(--warn); }
-  ul.avisos li { white-space:pre-line; margin-bottom:8px; }
-  details summary { cursor:pointer; color:var(--mut); }
-  summary.opcao { color:var(--tx); }
-  summary.opcao::-webkit-details-marker { display:none; }
-  summary.opcao::after { content:"Trocar"; flex:none; margin-left:auto; color:var(--ac); font-weight:600; }
-  details[open] > summary.opcao::after { content:"Fechar"; }
+  .conta output { flex-basis:100%; min-height:1.5em; font-weight:600; }
+  fieldset summary { display:flex; gap:12px; align-items:center; min-height:48px; line-height:1.35; cursor:pointer; list-style:none; }
+  summary::-webkit-details-marker { display:none; }
+  fieldset summary::after { content:"Trocar"; flex:none; margin-left:auto; font-weight:600; text-decoration:underline 2px var(--sinal); text-underline-offset:4px; }
+  details[open] > summary::after { content:"Fechar"; }
   /* aberto, o texto é fixo: se mudasse a cada toque, as opções embaixo sairiam do lugar */
-  details[open] > summary.opcao > :first-child, details:not([open]) > summary.opcao > :nth-child(2) { display:none; }
-  input[type=file] { margin-top:10px; max-width:100%; }
+  details[open] > summary > :first-child, fieldset details:not([open]) > summary > :nth-child(2) { display:none; }
+  #avisos { margin:8px 0 0; padding-left:20px; color:var(--alerta); }
+  #avisos li { white-space:pre-line; margin-bottom:8px; }
+
+  #quadro { margin-top:24px; }
+  table { width:100%; border-collapse:collapse; font-size:16px; line-height:1.35; font-variant-numeric:tabular-nums; }
+  th { padding:4px 8px 8px; text-align:left; font-size:14px; font-weight:600; color:var(--aco); border-bottom:2px solid var(--tinta); }
+  td { padding:10px 8px; border-bottom:1px solid var(--linha); overflow-wrap:anywhere; }
+  .cod { font-weight:600; white-space:nowrap; }
+  .cod:empty::before { content:"—"; }
+  .num { text-align:right; white-space:nowrap; }
+  .mudou { animation:marca 1.2s ease-out; }
+  .chip { display:inline-block; padding:2px 8px; font-size:14px; font-weight:600; white-space:nowrap; color:var(--nota); background:var(--nota-bg); border-radius:3px; }
+  .chip.tem { color:var(--ok); background:var(--ok-bg); } .chip.falta { color:var(--alerta); background:var(--alerta-bg); } .chip.ver { color:var(--erro); background:var(--erro-bg); }
+  .total { display:flex; justify-content:space-between; margin:18px 8px 0; font-size:32px; }
+  #faltam { min-height:1.5em; margin:4px 8px 0; color:var(--alerta); font-weight:500; }
+
+  @media (max-width: 599px) {  /* no celular cada item vira duas linhas: nome e total, depois código, quantidade e situação */
+    thead { display:none; }
+    tr { display:grid; grid-template-columns:auto 1fr auto; gap:4px 12px; align-items:baseline; padding:12px 0; border-bottom:1px solid var(--linha); }
+    td { padding:0; border:0; }
+    .peca { grid-area:1 / 1 / 2 / 3; } .num { grid-area:1 / 3; } .sit { grid-column:3; text-align:right; }
+    .cod:empty { display:none; }
+    .cod, .qtd { font-size:15px; font-weight:400; color:var(--aco); }
+    .qtd::before { content:"Qtd "; }
+    .total, #faltam { margin-left:0; margin-right:0; }
+  }
+  @media (min-width: 600px) { .wrap { padding-left:24px; padding-right:24px; } .cartao { padding:24px; } }
+  @media (min-width: 900px) {
+    main { display:grid; grid-template:"topo envio" auto "gerente envio" 1fr "resultado resultado" auto / 1fr 1fr; column-gap:56px; padding-top:56px; }
+    #topo { grid-area:topo; } #envio { grid-area:envio; } #gerente { grid-area:gerente; align-self:start; } #resultado { grid-area:resultado; min-width:0; }
+  }
+  @media (min-width: 1040px) {  /* no computador, a tabela fica à vista enquanto o vendedor responde ao lado */
+    #resultado { display:flex; flex-wrap:wrap; background:var(--branco); border:1px solid var(--linha); border-radius:8px; }
+    h2 { flex:0 0 100%; padding:20px 28px; border-bottom:1px solid var(--linha); }
+    #quadro { flex:1; min-width:0; align-self:flex-start; position:sticky; top:64px; margin:0; padding:24px 28px 28px; border:0; background:none; }
+    #atencao { order:1; flex:0 0 420px; padding:0 24px 28px; background:var(--lado); border-left:1px solid var(--linha); border-radius:0 0 7px 0; }
+  }
 </style>
 </head>
 <body>
-<main>
-  <h1>FastQuote</h1>
-  <p class="sub">Mande o pedido do cliente e receba o orçamento pronto em Excel.</p>
+<header>
+  <div class="wrap marca">
+    <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+      <path class="r r1" d="M2 24 H14"/><path class="r r2" d="M5 33 H13"/><path class="r r3" d="M2 42 H11"/>
+      <g class="corpo"><g transform="translate(10 0) skewX(-12)">
+        <path class="folha" d="M19 6 H43 L55 18 V58 H19 Z"/>
+        <path class="dobra" d="M43 6 V18 H55 Z"/>
+        <path class="raio" d="M39 15 L26 36 H35 L31 53 L46 30 H37 L41 15 Z"/>
+      </g></g>
+    </svg>
+    FastQuote
+  </div>
+</header>
+<main class="wrap">
+  <div id="topo">
+    <h1>Novo orçamento</h1>
+    <p>Mande o pedido do jeito que o cliente enviou. A planilha sai no modelo da sua empresa, com preço e estoque.</p>
+  </div>
 
-  <section class="card">
+  <section class="cartao" id="envio">
     <div id="zona" role="button" tabindex="0" aria-describedby="dica">
       <strong id="nome">Toque para escolher o arquivo</strong>
       <span id="dica">ou arraste aqui, ou cole um print (Ctrl+V). Foto, PDF, planilha ou áudio.</span>
     </div>
     <input id="arquivo" type="file" hidden accept="image/*,application/pdf,audio/*,.xlsx,.csv,.opus,.ogg,.m4a">
-    <label for="texto" style="display:block;margin-top:12px;color:var(--mut)">Ou cole o texto do pedido:</label>
+    <label for="texto">Ou cole o texto do pedido:</label>
     <textarea id="texto" placeholder="Ex.: 2 filtro de óleo FLT-1001, 4 rolamento 6205"></textarea>
     <button id="gerar">Gerar orçamento</button>
     <div id="status" aria-live="polite"></div>
   </section>
 
-  <section class="card" id="resultado" hidden>
+  <section id="resultado" hidden>
     <h2 id="resumo" tabindex="-1"></h2>
-    <div id="duvidas"></div>
-    <div id="achados">Achei estes. Se algum não for o certo, troque:<div id="trocas"></div></div>
-    <div id="conferir">Conferir:<ul class="avisos" id="avisos"></ul></div>
-    <p id="faltam" aria-live="polite"></p>
-    <button id="baixar">Baixar orçamento</button>
-    <div id="statusBaixar" aria-live="polite"></div>
+    <div id="atencao">
+      <div id="duvidas"><h3 id="pendentes"></h3><p>Toque no produto certo.</p><div id="perguntas"></div></div>
+      <div id="achados"><h3>Achei estes</h3><p>Se algum não for o certo, troque.</p><div id="trocas"></div></div>
+      <div id="conferir"><h3>Confira</h3><ul id="avisos"></ul></div>
+    </div>
+    <div class="cartao" id="quadro">
+      <table aria-label="Itens do orçamento">
+        <thead><tr><th>Código</th><th>Peça</th><th>Qtd</th><th class="num">Total</th><th>Situação</th></tr></thead>
+        <tbody id="linhas"></tbody>
+      </table>
+      <p class="total">Total <span id="total"></span></p>
+      <p id="faltam" aria-live="polite"></p>
+      <button id="baixar">Baixar planilha</button>
+      <div id="statusBaixar" aria-live="polite"></div>
+    </div>
   </section>
 
-  <details class="card">
+  <details id="gerente">
     <summary>Atualizar estoque e preços (só gerente)</summary>
     <input id="estoque" type="file" accept=".xlsx,.csv" aria-label="Relatório de estoque">
-    <button id="enviarEstoque">Enviar relatório de estoque</button>
+    <button class="vazio" id="enviarEstoque">Enviar relatório de estoque</button>
     <div id="statusEstoque" aria-live="polite"></div>
   </details>
 </main>
@@ -93,6 +192,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props, ...filhos) => { const e = Object.assign(document.createElement(tag), props); e.append(...filhos); return e; };
 const reais = v => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const quantos = n => n === 1 ? "1 item" : `${n} itens`;
+const produto = item => item.opcoes.find(o => o.codigo === item.produto) ?? item.cadastro;  // como está no cadastro; achado pelo código não tem opções
 let arquivo = null, itens = [];
 
 function escolher(f) {
@@ -121,8 +221,29 @@ function mostrar(alvo, classe, texto) {
   alvo.replaceChildren(el("div", { className: classe, textContent: texto }));
 }
 
-function contarSemPreco() {
-  const n = itens.filter(i => !i.produto).length;
+function situacao(item) {
+  const p = produto(item);
+  if (!p) return ["ver", item.tocado ? "sem preço" : "conferir"];
+  if (p.saldo == null) return ["", "estoque ?"];
+  if (p.saldo <= 0) return ["falta", "sem estoque"];
+  const tem = `${p.saldo.toLocaleString("pt-BR")} em estoque`;
+  return p.saldo < item.quantidade ? ["falta", `só ${tem}`] : ["tem", tem];
+}
+
+// a tabela é o que vai na planilha: refeita a cada toque, com a linha do item que mudou piscando
+function desenhar(mudou) {
+  const contas = itens.map(i => i.quantidade * (produto(i)?.valor ?? NaN));  // NaN: sem preço, ou quantidade que não é número
+  $("linhas").replaceChildren(...itens.map((i, n) => {
+    const p = produto(i), [classe, texto] = situacao(i);
+    return el("tr", { className: i === mudou ? "mudou" : "" },
+      el("td", { className: "cod", textContent: p?.codigo || i.codigo }),
+      el("td", { className: "peca", textContent: p?.descricao || i.descricao }),
+      el("td", { className: "qtd", textContent: isNaN(i.quantidade) ? "?" : i.quantidade.toLocaleString("pt-BR") }),
+      el("td", { className: "num", textContent: isNaN(contas[n]) ? "—" : contas[n].toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }),
+      el("td", { className: "sit" }, el("span", { className: `chip ${classe}`, textContent: texto })));
+  }));
+  $("total").textContent = reais(contas.reduce((soma, c) => soma + (c || 0), 0));
+  const n = itens.filter(i => produto(i)?.valor == null).length;
   $("faltam").textContent = n ? `${quantos(n)} sem preço na planilha.` : "";
 }
 
@@ -132,36 +253,40 @@ function cartao(item) {
     el("span", { textContent: `cód. ${o.codigo}` }), ...o.codigo === item.lembrado ? [el("em", { textContent: "Escolhido da última vez" })] : []);
   const escolhido = el("span", {}), conta = el("output", {});
   const quantidade = el("input", { inputMode: "decimal", required: true, pattern: "\\d+(,\\d+)?", title: "Só o número, com vírgula se precisar. Ex.: 2,5",
-                                   value: String(item.quantidade).replace(".", ","), oninput: atualizar });
+                                   value: String(item.quantidade).replace(".", ","), oninput: mudar });
   function atualizar() {
-    item.quantidade = Number(quantidade.value.replace(",", "."));
-    const o = item.opcoes.find(o => o.codigo === item.produto);
+    item.quantidade = quantidade.checkValidity() ? Number(quantidade.value.replace(",", ".")) : NaN;
+    const o = produto(item);
     escolhido.replaceChildren(...o ? [`${quantidade.value} ${item.unidade} × ${o.descricao}`, dados(o)] : ["Sem preço na planilha"]);
-    conta.textContent = o?.valor != null && quantidade.checkValidity() ? `× ${reais(o.valor)} = ${reais(item.quantidade * o.valor)}` : "";
+    conta.textContent = o?.valor != null && !isNaN(item.quantidade) ? `× ${reais(o.valor)} = ${reais(item.quantidade * o.valor)}` : "";
   }
+  function mudar() { atualizar(); desenhar(item); }
   const opcao = (codigo, ...texto) => el("label", { className: "opcao" },
     el("input", { type: "radio", name: `item${itens.indexOf(item)}`, checked: codigo && codigo === item.produto,
-                  onchange: () => { item.produto = codigo; item.tocado = true; atualizar(); contarSemPreco(); } }), el("span", {}, ...texto));
+                  onchange: () => { item.produto = codigo; item.tocado = true; mudar(); } }), el("span", {}, ...texto));
   const corpo = [...item.opcoes.map(o => opcao(o.codigo, o.descricao, dados(o))), opcao(null, "Deixar sem preço"),
     el("div", { className: "conta" }, el("label", {}, "Quantidade", quantidade), item.unidade, conta)];
   atualizar();
   return el("fieldset", {}, el("legend", { textContent: `${item.codigo} ${item.descricao}`.trim() }), ...item.duvida
     ? [el("p", { className: "duvida", textContent: item.duvida }), ...corpo]
-    : [el("details", {}, el("summary", { className: "opcao" }, escolhido, el("span", { textContent: "Toque no produto certo:" })), ...corpo)]);
+    : [el("details", {}, el("summary", {}, escolhido, el("span", { textContent: "Toque no produto certo:" })), ...corpo)]);
 }
 
 function mostrarPedido(pedido) {
   itens = pedido.itens;
   const duvidas = itens.filter(i => i.duvida && i.opcoes.length), achados = itens.filter(i => !i.duvida && i.opcoes.length);
   const avisos = [...itens.filter(i => i.duvida && !i.opcoes.length).map(i => `${i.codigo || i.descricao}: ${i.duvida}`), ...pedido.avisos];
-  $("resumo").textContent = `Pedido com ${quantos(itens.length)}.` + (duvidas.length ? ` Escolha o produto certo em ${duvidas.length}:` : "");
-  $("duvidas").replaceChildren(...duvidas.map(cartao));
+  $("resumo").textContent = `Pedido com ${quantos(itens.length)}`;
+  $("pendentes").textContent = `Precisa de atenção (${duvidas.length})`;
+  $("perguntas").replaceChildren(...duvidas.map(cartao));
+  $("duvidas").hidden = !duvidas.length;
   $("trocas").replaceChildren(...achados.map(cartao));
   $("achados").hidden = !achados.length;
   $("avisos").replaceChildren(...avisos.map(a => el("li", { textContent: a })));
   $("conferir").hidden = !avisos.length;
+  $("atencao").hidden = !duvidas.length && !achados.length && !avisos.length;
   $("statusBaixar").replaceChildren();
-  contarSemPreco();
+  desenhar();
   $("resultado").hidden = false;
   $("resumo").focus({ preventScroll: true });
   $("resultado").scrollIntoView();

@@ -379,6 +379,10 @@ def mesmo_codigo(item: dict, cad: dict) -> bool:
     return codigo == normalizar(cad["codigo"]) or codigo in normalizar(cad["descricao"])
 
 
+def para_tela(cad: dict) -> dict:
+    return {**cad, "valor": num(cad["preco"]), "saldo": num(cad["estoque"])}
+
+
 def arquivo_escolhas() -> Path:
     return (BASE / CFG["estoque_csv"]).with_name("escolhas.json")
 
@@ -422,6 +426,7 @@ def cotar(itens: list[dict]) -> tuple[list[dict], list[str]]:
 
     Cada item ganha "produto" (código no cadastro; None = sem preço), "duvida" e "opcoes" para o vendedor escolher.
     Achado pelo nome não tem dúvida, mas leva as opções para trocar: ele primeiro e depois os parecidos.
+    Achado pelo código não tem opções: o produto vai em "cadastro", para a tela mostrar o pedido inteiro.
     "lembrado" é o que o vendedor escolheu da última vez para um pedido igual. Já vem em "produto", sem perguntar à IA, se ela não
     tinha dúvida; se tinha ("depende"), a resposta muda com o cliente: a pergunta é feita de novo, com o lembrado em primeiro.
     A tela devolve os mesmos itens a planilha() e lembrar(), com "produto" e "quantidade" corrigidos e "tocado" no que foi escolhido.
@@ -485,11 +490,12 @@ def cotar(itens: list[dict]) -> tuple[list[dict], list[str]]:
         opcoes[n] = servem + [cad for cad in outros if cad not in servem]
 
     itens = [{**i, "pedida": i["quantidade"], "produto": cad["codigo"] if cad else None, "tocado": False, "duvida": "", "opcoes": [],
+              "cadastro": para_tela(cad) if n not in opcoes else None,
               "lembrado": lembrados[n]["codigo"] if n in lembrados else None, "depende": n in dependem}
              for n, (i, cad) in enumerate(zip(itens, achados))]
     for n, servem in opcoes.items():
         servem.sort(key=lambda cad: cad != lembrados.get(n))  # o lembrado primeiro, o resto na ordem em que estava
-        itens[n]["opcoes"] = [{**cad, "valor": num(cad["preco"])} for cad in servem]
+        itens[n]["opcoes"] = [para_tela(cad) for cad in servem]
         if not achados[n]:
             motivo = "o código bate, mas o nome não" if do_codigo[n] else "não achei no estoque"
             pergunta = perguntas.get(n) or ("Seria este?" if len(servem) == 1 else "Qual destes?")
@@ -596,19 +602,26 @@ def usuario(cabecalho: str) -> str | None:
 
 
 LIMITE = 25 * 1024 * 1024  # maior arquivo aceito pelo site (o WhatsApp limita documentos a 100 MB)
+HTML = "text/html; charset=utf-8"
+# o que abre sem senha: a apresentação e o logo; nenhum outro arquivo da pasta sai pelo site
+ABERTAS = {"/": ("layouts/a-catalogo.html", HTML), "/marca/logo.svg": ("layouts/marca/logo.svg", "image/svg+xml")}
 
 
 class Servidor(BaseHTTPRequestHandler):
     def do_GET(self):
+        rota = urlparse(self.path).path
         q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
         if "hub.mode" in q:  # verificação do webhook pela Meta
             ok = q.get("hub.mode") == "subscribe" and hmac.compare_digest(
                 q.get("hub.verify_token", ""), os.environ.get("WHATSAPP_VERIFY_TOKEN", "\0"))
             self._responder(200 if ok else 403, q.get("hub.challenge", "") if ok else "")
-        elif urlparse(self.path).path == "/" and self._logado():
-            self._responder(200, (BASE / "pagina.html").read_text(encoding="utf-8"), "text/html; charset=utf-8")
-        elif urlparse(self.path).path != "/":
+        elif rota in ABERTAS:
+            arquivo, tipo = ABERTAS[rota]
+            self._responder(200, (BASE / arquivo).read_text(encoding="utf-8"), tipo)
+        elif rota != "/entrar":
             self._responder(404, "")
+        elif self._logado():
+            self._responder(200, (BASE / "pagina.html").read_text(encoding="utf-8"), HTML)
 
     def do_POST(self):
         rota = urlparse(self.path).path

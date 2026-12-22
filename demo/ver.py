@@ -1,4 +1,5 @@
-"""Abre o site com o estoque de exemplo e IA de mentira, para ver a tela sem chave e sem gastar: http://localhost:5696
+"""Abre o site com o estoque de exemplo e IA de mentira, para ver as telas sem chave e sem gastar: http://localhost:5696
+A entrada é a apresentação; o botão Entrar leva à tela do orçamento, aqui sem senha.
 Qualquer pedido dá o mesmo resultado, com um item de cada tipo. Baixe a planilha e mande outro pedido para ver o que ele aprendeu."""
 import re
 import sys

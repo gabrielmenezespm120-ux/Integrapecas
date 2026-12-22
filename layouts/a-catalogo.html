@@ -36,13 +36,15 @@
   @keyframes faisca { 0%, 88%, 100% { opacity: 1; } 92% { opacity: .35; } }
   @media (prefers-reduced-motion: reduce) { .logo * { animation: none !important; } }
   nav a { text-decoration: none; margin-left: 26px; color: var(--aco); font-weight: 500; }
-  nav a:hover { color: var(--tinta); }
+  nav a:not(.bt-cheio):hover, nav .bt-vazio { color: var(--tinta); }
+  nav .bt { padding: 9px 16px; }
+  nav .bt + .bt { margin-left: 10px; }
   .bt { display: inline-block; text-decoration: none; font-weight: 600; padding: 13px 22px; border-radius: 4px; border: 2px solid var(--tinta); }
   .bt-cheio { background: var(--tinta); color: var(--branco); }
   .bt-cheio:hover { background: #24364A; }
   .bt-vazio:hover { background: var(--branco); }
 
-  .hero { padding: 72px 0 56px; display: grid; grid-template-columns: 1.05fr 1fr; gap: 56px; align-items: center; }
+  .hero { padding-top: 72px; padding-bottom: 56px; display: grid; grid-template-columns: 1.05fr 1fr; gap: 56px; align-items: center; }
   .hero h1 { font-size: clamp(46px, 6.4vw, 84px); font-weight: 700; text-transform: none; }
   .hero p { font-size: 20px; color: var(--aco); max-width: 34ch; margin: 22px 0 30px; }
   .hero .acoes { display: flex; gap: 12px; flex-wrap: wrap; }
@@ -196,16 +198,18 @@
     .faixa div.item { border-left: 0; border-top: 1px solid #2E4157; padding-left: 0; }
     .faixa div.item:first-child { border-top: 0; }
     .passo + .passo { padding-left: 0; border-left: 0; border-top: 1px solid var(--linha); }
-    .tela .corpo { grid-template-columns: 1fr; }
+    .tela .corpo { grid-template-columns: minmax(0, 1fr); }
     .lado { display: none; }
     .direita { border-left: 0; border-top: 1px solid var(--linha); }
     section.bloco { padding: 60px 0; }
     table.orc { font-size: 13px; }
   }
   .marca, .bt { white-space: nowrap; }
-  @media (max-width: 520px) { .wrap { padding: 0 16px; } .hide-sm { display: none; } .marca { font-size: 19px; } nav .bt { padding: 7px 12px !important; font-size: 14px; } .maq h3 { font-size: 21px; padding: 12px 12px 4px; } .maq p { font-size: 14px; padding: 0 12px 14px; } .entrega svg { width: 150px; } .entrega p b { font-size: 19px; }
+  @media (max-width: 520px) { .wrap { padding-left: 16px; padding-right: 16px; } .hide-sm, nav .bt-cheio { display: none; } .maq h3 { font-size: 21px; padding: 12px 12px 4px; } .maq p { font-size: 14px; padding: 0 12px 14px; } .entrega svg { width: 150px; } .entrega p b { font-size: 19px; }
     .hero { grid-template-columns: minmax(0, 1fr); } .bancada { padding: 14px; }
-    .papel { font-size: 22px; } .dificeis { grid-template-columns: 1fr; gap: 20px; } table.orc th, table.orc td { padding: 6px 4px; } .chip { padding: 2px 5px; } }
+    .papel { font-size: 22px; } .dificeis { grid-template-columns: 1fr; gap: 20px; } table.orc th, table.orc td { padding: 6px 4px; }
+    .meio, .direita { padding: 16px 14px; } .chip { display: inline-block; padding: 2px 5px; white-space: normal; line-height: 1.25; } }
+  @media (max-width: 340px) { table.orc { zoom: .84; } }
 </style>
 </head>
 <body>
@@ -222,7 +226,7 @@
       </svg>
       FastQuote
     </a>
-    <nav><a href="#segmentos">Para quem é</a><a href="#como">Como funciona</a><a href="#sistema">O sistema</a><a href="#planos">Planos</a><a class="bt bt-cheio" href="#contato" style="padding:9px 16px">Pedir demonstração</a></nav>
+    <nav><a href="#segmentos">Para quem é</a><a href="#como">Como funciona</a><a href="#sistema">O sistema</a><a href="#planos">Planos</a><a class="bt bt-vazio" href="/entrar">Entrar</a><a class="bt bt-cheio" href="#contato">Pedir demonstração</a></nav>
   </div>
 </header>
 
