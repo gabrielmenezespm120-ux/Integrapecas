@@ -327,15 +327,15 @@ def atualizar_estoque(dados: bytes, arquivo: str) -> int:
 
 
 def palavras(texto: str) -> list[str]:
-    """Palavras e números de um nome, na ordem, sem acento, pontuação nem "de", "com"..."""
-    partes = re.findall(r"\d+(?:[.,/]\d+)*|[a-z]+", re.sub("['’]", "", _chave(texto)))
-    return [p.replace(",", ".") for p in partes if p not in {"de", "da", "do", "das", "dos", "com", "para", "em", "e"}]
+    """Palavras, números e sinais de um nome, na ordem, sem acento, pontuação nem "de", "com"..."""
+    partes = re.findall(r"\+|(?<![a-z\d])-(?=\d)|\d+(?:[.,/]\d+)*|[a-z]+", re.sub("['’]", "", _chave(texto)))
+    return [p.replace(",", ".") for p in partes if p not in {"de", "da", "do", "das", "dos", "com", "para", "em"}]
 
 
 def termos(texto: str) -> set[str]:
     """As palavras de um nome e o começo delas: SOLD e SOLDÁVEL têm "sold*" em comum."""
     partes = palavras(texto)
-    return set(partes) | {p[:4] + "*" for p in partes if p.isalpha() and len(p) > 3}
+    return set(partes) - {"e", "+", "-"} | {p[:4] + "*" for p in partes if p.isalpha() and len(p) > 3}
 
 
 def termos_do_pedido(item: dict) -> set[str]:

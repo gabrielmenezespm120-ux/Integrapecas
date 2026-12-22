@@ -287,6 +287,8 @@ app.arquivo_escolhas().unlink()
 igual = lambda a, b: app.chave_escolha(item("", a)) == app.chave_escolha(item("", b))
 assert igual("FILTRO DE ÓLEO", "filtro oleo") and igual("CORREIA POLY-V", "Correia Poly V") and igual("JOELHO ½", "JOELHO 1/2")
 assert not igual("JOELHO ½", "JOELHO 12") and not igual("CURVA 90 50MM", "CURVA 50 90MM") and not igual("TORNEIRA COM BICO", "TORNEIRA SEM BICO")
+assert igual("CABO 2,5MM", "cabo 2.5 mm") and not igual("SOQUETE E10", "SOQUETE 10") and not igual("LENTE +2,00", "LENTE -2,00")
+assert app.termos("SOQUETE E10 +2") == {"soquete", "soqu*", "10", "2"}            # na busca por parecidos, "e" e sinal continuam de fora
 app.escolher = ia({1: (["FILTRO DE OLEO MOTOR"], "")})
 pedir(item("", "滤清器", 1, "FILTRO DE OLEO"), toques={0: "4001"})                 # nome que o programa não sabe ler: não guarda
 assert pedir(item("", "机油", 1, "FILTRO DE OLEO"))[0]["lembrado"] is None        # senão valeria para qualquer outro nome desses
