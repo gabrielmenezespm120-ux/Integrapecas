@@ -384,7 +384,7 @@ def arquivo_escolhas() -> Path:
 
 
 def carregar_escolhas() -> dict:
-    """O que os vendedores da loja já escolheram: pedido → {"produto", "duvida"}, ou None para perguntar sempre."""
+    """O que os vendedores da loja escolheram da última vez: pedido → {"produto", "nome", "depende"}."""
     try:
         return json.loads(arquivo_escolhas().read_text(encoding="utf-8"))
     except (FileNotFoundError, ValueError):  # ainda não existe, ou estragou: aprende de novo
@@ -398,21 +398,19 @@ def chave_escolha(item: dict) -> str:
 
 
 def lembrar(itens: list[dict]):
-    """Guarda o que o vendedor escolheu na tela, para o próximo pedido igual já vir com o mesmo produto."""
+    """Guarda o que o vendedor escolheu na tela, para o próximo pedido igual."""
     # shortcut: um arquivo relido a cada pedido e regravado a cada escolha nova; passar para SQLite se chegar a dezenas de milhares
     with _escolhas_lock:
         antes = carregar_escolhas()
         escolhas = dict(antes)
         for i in itens:
             chave = chave_escolha(i)
-            if not chave or (escolhas.get(chave, "") is None and not i["lembrado"]):
-                continue
-            if i["quantidade"] != i["pedida"] or (i["tocado"] and not i["produto"]):
-                escolhas.pop(chave, None)  # a unidade é outra (galão, litro) e a conta muda a cada pedido, ou nenhum serve
-            elif i["tocado"]:
-                # a mesma pergunta com outra resposta: depende do cliente, então passa a perguntar sempre
-                varia = i["lembrado"] and i["duvida"] and i["produto"] != i["lembrado"]
-                escolhas[chave] = None if varia else {"produto": i["produto"], "duvida": i["duvida"]}
+            # quantidade corrigida é sinal de outra unidade (galão, litro): sem pergunta, o próximo sairia com a conta errada
+            if (i["tocado"] and not i["produto"]) or (i["quantidade"] != i["pedida"] and not i["depende"]):
+                escolhas.pop(chave, None)
+            elif i["tocado"] and chave:
+                nome = next(o["descricao"] for o in i["opcoes"] if o["codigo"] == i["produto"])
+                escolhas[chave] = {"produto": i["produto"], "nome": nome, "depende": i["depende"]}
         if escolhas != antes:
             temp = arquivo_escolhas().with_suffix(".novo")
             temp.write_text(json.dumps(escolhas, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -424,7 +422,8 @@ def cotar(itens: list[dict]) -> tuple[list[dict], list[str]]:
 
     Cada item ganha "produto" (código no cadastro; None = sem preço), "duvida" e "opcoes" para o vendedor escolher.
     Achado pelo nome não tem dúvida, mas leva as opções para trocar: ele primeiro e depois os parecidos.
-    Pedido igual a um que o vendedor já respondeu vem com o mesmo produto, em "produto" e em "lembrado".
+    "lembrado" é o que o vendedor escolheu da última vez para um pedido igual. Já vem em "produto", sem perguntar à IA, se ela não
+    tinha dúvida; se tinha ("depende"), a resposta muda com o cliente: a pergunta é feita de novo, com o lembrado em primeiro.
     A tela devolve os mesmos itens a planilha() e lembrar(), com "produto" e "quantidade" corrigidos e "tocado" no que foi escolhido.
     Pelo nome, o Claude só aponta números da lista que o programa montou: produto e preço vêm sempre do estoque.
     """
@@ -438,7 +437,7 @@ def cotar(itens: list[dict]) -> tuple[list[dict], list[str]]:
     opcoes = {n: [do_codigo[n]] if do_codigo[n] else [] for n, cad in enumerate(achados) if not cad}
     with _escolhas_lock:
         escolhas_feitas = carregar_escolhas()
-    perguntas, lembrados, trocas = {}, {}, {}  # trocas: item → parecidos que podem ir no lugar do achado
+    perguntas, lembrados, dependem, trocas = {}, {}, set(), {}  # trocas: item → parecidos que podem ir no lugar do achado
 
     # shortcut: índice refeito a cada pedido (0,2 s com 50 mil produtos); guardar em memória se o estoque for bem maior
     onde = indice(estoque) if opcoes else {}
@@ -449,10 +448,13 @@ def cotar(itens: list[dict]) -> tuple[list[dict], list[str]]:
         trocas[n] = [cad for cad in candidatos if mesmo_nome(i, cad)]
         feita = escolhas_feitas.get(chave_escolha(i))
         cad = estoque.get(normalizar(feita["produto"])) if feita else None
-        if cad:  # já respondido: não precisa da IA
-            achados[n], lembrados[n] = cad, feita["duvida"]
-            opcoes[n] = [cad] + [troca for troca in trocas[n] if troca != cad]
-            continue
+        if cad and cad["descricao"] == feita["nome"]:  # senão, o código passou para outro produto
+            lembrados[n] = cad
+            opcoes[n] = [cad] + [outro for outro in (opcoes if feita["depende"] else trocas)[n] if outro != cad]
+            if not feita["depende"]:
+                achados[n] = cad
+                continue
+            dependem.add(n)
         if do_codigo[n] and do_codigo[n] not in candidatos:
             candidatos.insert(0, do_codigo[n])
         if candidatos:
@@ -472,20 +474,23 @@ def cotar(itens: list[dict]) -> tuple[list[dict], list[str]]:
         servem = [ofertas[o][1] for o in dict.fromkeys(e["opcoes"]) if o in ofertas and ofertas[o][0] == n][:4]
         if not servem or achados[n]:
             continue
+        certo = len(servem) == 1 and not e["duvida"] and lembrados.get(n, servem[0]) == servem[0]
+        if not certo:
+            dependem.add(n)
         # código diferente do pedido pode ser outra peça de mesmo nome, então nunca põe o preço sozinho
-        if len(servem) == 1 and not e["duvida"] and mesmo_codigo(itens[n], servem[0]):
+        if certo and mesmo_codigo(itens[n], servem[0]):
             achados[n], outros = servem[0], trocas[n]
         else:
             perguntas[n], outros = e["duvida"], opcoes[n]
         opcoes[n] = servem + [cad for cad in outros if cad not in servem]
 
-    itens = [{**i, "pedida": i["quantidade"], "produto": cad["codigo"] if cad else None, "lembrado": None, "tocado": False,
-              "duvida": "", "opcoes": []} for i, cad in zip(itens, achados)]
+    itens = [{**i, "pedida": i["quantidade"], "produto": cad["codigo"] if cad else None, "tocado": False, "duvida": "", "opcoes": [],
+              "lembrado": lembrados[n]["codigo"] if n in lembrados else None, "depende": n in dependem}
+             for n, (i, cad) in enumerate(zip(itens, achados))]
     for n, servem in opcoes.items():
+        servem.sort(key=lambda cad: cad != lembrados.get(n))  # o lembrado primeiro, o resto na ordem em que estava
         itens[n]["opcoes"] = [{**cad, "valor": num(cad["preco"])} for cad in servem]
-        if n in lembrados:
-            itens[n].update(lembrado=itens[n]["produto"], duvida=lembrados[n])
-        elif not achados[n]:
+        if not achados[n]:
             motivo = "o código bate, mas o nome não" if do_codigo[n] else "não achei no estoque"
             pergunta = perguntas.get(n) or ("Seria este?" if len(servem) == 1 else "Qual destes?")
             itens[n]["duvida"] = motivo if not servem else f"{motivo}. {pergunta}" if itens[n]["codigo"] else pergunta
@@ -497,12 +502,12 @@ def em_texto(itens: list[dict]) -> list[str]:
     linhas, pelo_nome = [], ["Achei pelo nome, confira:"]
     for i in itens:
         nome = i["codigo"] or i["descricao"]
-        if i["produto"] and i["opcoes"]:
-            lembrado = ", igual à última vez" + (f" ({i['duvida']})" if i["duvida"] else "") if i["lembrado"] else ""
-            pelo_nome.append(f"{nome} → {rotulo(i['opcoes'][0])}{lembrado}")
-        elif i["duvida"]:
-            sem_preco = "sem preço. " if i["opcoes"] and not i["codigo"] else ""
-            linhas.append("\n• ".join([f"{nome}: {sem_preco}{i['duvida']}", *map(rotulo, i["opcoes"])]))
+        opcoes = [rotulo(o) + ", escolhido da última vez" * (o["codigo"] == i["lembrado"]) for o in i["opcoes"]]
+        if i["duvida"]:
+            sem_preco = "sem preço. " if opcoes and not i["codigo"] else ""
+            linhas.append("\n• ".join([f"{nome}: {sem_preco}{i['duvida']}", *opcoes]))
+        elif opcoes:
+            pelo_nome.append(f"{nome} → {opcoes[0]}")
     return linhas + (["\n• ".join(pelo_nome)] if len(pelo_nome) > 1 else [])
 
 

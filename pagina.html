@@ -39,7 +39,7 @@
   .conta output { flex-basis:100%; min-height:1.45em; }
   #achados, #conferir { border-top:1px solid var(--bd); margin-top:16px; padding-top:16px; }
   #achados fieldset { border:0; margin-top:12px; padding:0; }
-  #achados legend:has(+ details) { margin-bottom:8px; }
+  #achados legend { margin-bottom:8px; }
   #faltam { min-height:1.45em; margin:16px 0 0; color:var(--warn); }
   .ok { color:var(--ok); font-weight:600; } .er { color:var(--er); font-weight:600; }
   ul.avisos { margin:8px 0 0; padding-left:20px; color:var(--warn); }
@@ -126,10 +126,10 @@ function contarSemPreco() {
   $("faltam").textContent = n ? `${quantos(n)} sem preço na planilha.` : "";
 }
 
-// item com dúvida, ou que já veio com produto (fechado, com Trocar): o vendedor toca no certo e acerta a quantidade; a resposta fica no próprio item
+// item com dúvida, ou já achado (vem fechado, com Trocar): o vendedor toca no produto certo e acerta a quantidade; a resposta fica no próprio item
 function cartao(item) {
   const dados = o => el("small", {}, el("b", { textContent: o.valor == null ? "Sem preço no cadastro" : reais(o.valor) }), ` · estoque ${o.estoque || "?"} · `,
-    el("span", { textContent: `cód. ${o.codigo}` }), ...o.codigo === item.lembrado ? [el("em", { textContent: "Igual à última vez" })] : []);
+    el("span", { textContent: `cód. ${o.codigo}` }), ...o.codigo === item.lembrado ? [el("em", { textContent: "Escolhido da última vez" })] : []);
   const escolhido = el("span", {}), conta = el("output", {});
   const quantidade = el("input", { inputMode: "decimal", required: true, pattern: "\\d+(,\\d+)?", title: "Só o número, com vírgula se precisar. Ex.: 2,5",
                                    value: String(item.quantidade).replace(".", ","), oninput: atualizar });
@@ -145,14 +145,14 @@ function cartao(item) {
   const corpo = [...item.opcoes.map(o => opcao(o.codigo, o.descricao, dados(o))), opcao(null, "Deixar sem preço"),
     el("div", { className: "conta" }, el("label", {}, "Quantidade", quantidade), item.unidade, conta)];
   atualizar();
-  return el("fieldset", {}, el("legend", { textContent: `${item.codigo} ${item.descricao}`.trim() }),
-    ...item.duvida ? [el("p", { className: "duvida", textContent: item.duvida })] : [],
-    ...item.produto ? [el("details", {}, el("summary", { className: "opcao" }, escolhido, el("span", { textContent: "Toque no produto certo:" })), ...corpo)] : corpo);
+  return el("fieldset", {}, el("legend", { textContent: `${item.codigo} ${item.descricao}`.trim() }), ...item.duvida
+    ? [el("p", { className: "duvida", textContent: item.duvida }), ...corpo]
+    : [el("details", {}, el("summary", { className: "opcao" }, escolhido, el("span", { textContent: "Toque no produto certo:" })), ...corpo)]);
 }
 
 function mostrarPedido(pedido) {
   itens = pedido.itens;
-  const duvidas = itens.filter(i => i.opcoes.length && !i.produto), achados = itens.filter(i => i.opcoes.length && i.produto);
+  const duvidas = itens.filter(i => i.duvida && i.opcoes.length), achados = itens.filter(i => !i.duvida && i.opcoes.length);
   const avisos = [...itens.filter(i => i.duvida && !i.opcoes.length).map(i => `${i.codigo || i.descricao}: ${i.duvida}`), ...pedido.avisos];
   $("resumo").textContent = `Pedido com ${quantos(itens.length)}.` + (duvidas.length ? ` Escolha o produto certo em ${duvidas.length}:` : "");
   $("duvidas").replaceChildren(...duvidas.map(cartao));
