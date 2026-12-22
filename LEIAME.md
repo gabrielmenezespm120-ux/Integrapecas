@@ -8,6 +8,7 @@ O vendedor manda o pedido do cliente (texto, foto/print, PDF, planilha ou áudio
 - `app.py`: servidor (site + webhook do WhatsApp; lê o pedido com o Claude, cruza com o estoque, gera a planilha)
 - `pagina.html`: a página do site
 - `config.json`: modelo do cliente (qual planilha, quais colunas, onde fica o estoque)
+- `escolhas.json`: o que os vendedores da loja já escolheram, ao lado do arquivo de estoque. O programa cria sozinho, não vai para o GitHub e entra no backup do servidor. Apagar = esquecer tudo
 - `demo/`: dados fictícios (`estoque.csv`, `modelo.xlsx` gerado por `criar_modelo.py`) e `ver.py`, que abre o site com IA simulada
 - `teste.py`: teste local, sem WhatsApp e sem gastar API
 - `teste_ia/`: teste com a IA de verdade, gasta crédito da API. Rodar `chave.py`, colar a chave em http://localhost:5695 e rodar `rodar.py`
@@ -18,7 +19,7 @@ O vendedor manda o pedido do cliente (texto, foto/print, PDF, planilha ou áudio
 ```
 .venv\Scripts\python.exe teste.py
 ```
-Ver o site sem chave e sem gastar, com IA simulada (qualquer pedido dá o mesmo resultado): rodar `.venv\Scripts\python.exe demo\ver.py` e abrir http://localhost:5696.
+Ver o site sem chave e sem gastar, com IA simulada (qualquer pedido dá o mesmo resultado): rodar `.venv\Scripts\python.exe demo\ver.py` e abrir http://localhost:5696. Escolher, baixar e mandar outro pedido mostra o que ele lembrou; fechar e abrir de novo começa do zero.
 
 Abrir o site no próprio PC (precisa de `ANTHROPIC_API_KEY` para ler pedidos de verdade; poucos centavos por pedido):
 ```
@@ -28,9 +29,13 @@ e entrar em http://localhost:8080 com joao / senha1.
 
 ## Como o preço é achado
 1. **Código igual ao do cadastro:** usa direto, sem pergunta extra à IA.
-2. **Sem código:** o programa separa os 8 produtos de nome mais parecido e o Claude diz qual serve. Uma opção sem dúvida: já vem preenchida em "Achei pelo nome", e no site o vendedor toca em Trocar para escolher um dos parecidos. Com dúvida: vêm a pergunta e até 4 opções (código, preço e estoque), e ele toca na certa; sem toque, o preço sai em branco. Nos dois casos ele pode corrigir a quantidade na tela (pediu galão, a loja vende por litro). A planilha só desce sozinha quando não há nada para escolher nem trocar. No WhatsApp tudo isso vai em texto.
-3. **Código que não está no cadastro:** nunca recebe sozinho o preço de outro produto; o parecido só aparece como opção, e se o vendedor escolher, a planilha sai com o código do produto escolhido. Exceção: o código pedido está escrito no nome do produto (loja com código próprio).
+2. **Sem código:** o programa separa os 8 produtos de nome mais parecido e o Claude diz qual serve. Uma opção sem dúvida: já vem preenchida em "Achei estes", e no site o vendedor toca em Trocar para escolher um dos parecidos. Com dúvida: vêm a pergunta e até 4 opções (código, preço e estoque), e ele toca na certa; sem toque, o preço sai em branco. Nos dois casos ele pode corrigir a quantidade na tela (pediu galão, a loja vende por litro). A planilha só desce sozinha quando não há nada para escolher nem trocar. No WhatsApp tudo isso vai em texto.
+3. **Código que não está no cadastro:** nunca recebe sozinho o preço de outro produto; o parecido só aparece como opção, e se o vendedor escolher, a planilha sai com o código do produto escolhido. Exceções: o código pedido está escrito no nome do produto (loja com código próprio), ou um vendedor já confirmou esse produto para o mesmo código e nome (item 5).
 4. **Código igual, mas nome sem nada em comum** (ex.: número interno do cliente): preço em branco até a IA ou o vendedor confirmar; o produto desse código também vira opção.
+5. **Pedido igual a outro já respondido:** vale o que o vendedor tocou no site da última vez (só o que ele tocou; baixar sem mexer não ensina nada). "Igual" é o mesmo código, nome e unidade, sem contar acento, maiúscula nem hífen.
+   - **A IA não tinha dúvida** (ele trocou um item achado pelo nome ou confirmou um código que não está no cadastro): já vem com o produto, sem gastar a segunda pergunta à IA.
+   - **A IA tinha dúvida** ("esgoto ou água fria?"): a resposta muda com o cliente, então a pergunta é feita de novo e o preço continua em branco até ele tocar; a última escolha só vem em primeiro.
+   - Nos dois casos aparece "Escolhido da última vez", no site e no texto do WhatsApp. Trocou de novo: vale a nova. "Deixar sem preço": esquece. Quantidade corrigida num item sem dúvida: não guarda, porque a unidade deve ser outra. Produto que saiu do estoque ou código que mudou de nome no cadastro: procura de novo.
 
 O preço sai sempre do estoque: a IA só aponta o número do produto numa lista que o programa montou, e o navegador só devolve o código escolhido.
 
