@@ -1,7 +1,7 @@
 # FastQuote (site + WhatsApp opcional)
 
 O vendedor manda o pedido do cliente (texto, foto/print, PDF, planilha ou áudio) e recebe o orçamento em .xlsx, no modelo da empresa, com preço e estoque, achados pelo código ou pelo nome do produto.
-- **Site (principal):** abre o endereço no celular ou PC, toca em Entrar, põe usuário e senha, arrasta/cola o pedido, toca na opção certa dos itens com dúvida, vê o orçamento inteiro numa tabela e baixa a planilha. Sem número extra, sem Meta.
+- **Site (principal):** abre o endereço no celular ou PC, toca em Entrar, põe usuário e senha, arrasta/cola o pedido, toca na opção certa dos itens com dúvida, vê o orçamento inteiro numa tabela, corrige o que quiser tocando no item e baixa a planilha. Sem número extra, sem Meta.
 - **WhatsApp (opcional):** encaminha o pedido para um número da empresa na **API oficial do WhatsApp**, sem QR Code nem risco de banimento.
 
 ## Arquivos
@@ -29,13 +29,14 @@ e entrar em http://localhost:8080/entrar com joao / senha1 (http://localhost:808
 
 ## Como o preço é achado
 1. **Código igual ao do cadastro:** usa direto, sem pergunta extra à IA.
-2. **Sem código:** o programa separa os 8 produtos de nome mais parecido e o Claude diz qual serve. Uma opção sem dúvida: já vem preenchida em "Achei estes", e no site o vendedor toca em Trocar para escolher um dos parecidos. Com dúvida: vêm a pergunta e até 4 opções (código, preço e estoque), e ele toca na certa; sem toque, o preço sai em branco. Nos dois casos ele pode corrigir a quantidade na tela (pediu galão, a loja vende por litro). A planilha só desce sozinha quando não há nada para escolher nem trocar. No WhatsApp tudo isso vai em texto.
+2. **Sem código:** o programa separa os 8 produtos de nome mais parecido e o Claude diz qual serve. Uma opção sem dúvida: já vem preenchida em "Achei estes". Com dúvida: vêm a pergunta e até 4 opções (código, preço e estoque), e o vendedor toca na certa; sem toque, o preço sai em branco. A planilha só desce sozinha quando tudo foi achado pelo código. No WhatsApp tudo isso vai em texto.
 3. **Código que não está no cadastro:** nunca recebe sozinho o preço de outro produto; o parecido só aparece como opção, e se o vendedor escolher, a planilha sai com o código do produto escolhido. Exceções: o código pedido está escrito no nome do produto (loja com código próprio), ou um vendedor já confirmou esse produto para o mesmo código e nome (item 5).
 4. **Código igual, mas nome sem nada em comum** (ex.: número interno do cliente): preço em branco até a IA ou o vendedor confirmar; o produto desse código também vira opção.
 5. **Pedido igual a outro já respondido:** vale o que o vendedor tocou no site da última vez (só o que ele tocou; baixar sem mexer não ensina nada). "Igual" é o mesmo código, nome e unidade, sem contar acento, maiúscula nem hífen.
    - **A IA não tinha dúvida** (ele trocou um item achado pelo nome ou confirmou um código que não está no cadastro): já vem com o produto, sem gastar a segunda pergunta à IA.
    - **A IA tinha dúvida** ("esgoto ou água fria?"): a resposta muda com o cliente, então a pergunta é feita de novo e o preço continua em branco até ele tocar; a última escolha só vem em primeiro.
    - Nos dois casos aparece "Escolhido da última vez", no site e no texto do WhatsApp. Trocou de novo: vale a nova. "Deixar sem preço": esquece. Quantidade corrigida num item sem dúvida: não guarda, porque a unidade deve ser outra. Produto que saiu do estoque ou código que mudou de nome no cadastro: procura de novo.
+6. **Corrigir na tela:** tocar em qualquer item da tabela abre uma janela para pôr outro produto (digitando o código ou o nome), acertar a quantidade (pediu galão, a loja vende por litro) ou tirar do orçamento; "Adicionar item que faltou" fica embaixo da tabela. Não trava nada: baixar continua liberado com dúvida aberta. A busca é a local, sem IA: código exato já vem escolhido, nome traz os parecidos para tocar. O que foi corrigido fica lembrado como no item 5, mas sempre como pergunta, porque pode ter sido a leitura do pedido que errou; item adicionado não é lembrado.
 
 O preço sai sempre do estoque: a IA só aponta o número do produto numa lista que o programa montou, e o navegador só devolve o código escolhido.
 
@@ -66,6 +67,7 @@ O preço sai sempre do estoque: a IA só aponta o número do produto numa lista 
 - Botão Entrar da apresentação: abre a tela da mesma cópia do programa. Com mais de um cliente, cada um entra pelo endereço dele.
 - Áudio: transcrito no próprio servidor (faster-whisper, modelo small, ~0,5 GB baixado no primeiro uso). Um áudio por vez; códigos falados vêm na lista de "conferir".
 - WhatsApp: controle de mensagens repetidas só em memória; não rodar duas cópias.
+- Corrigir um item pelo código pede o código inteiro (maiúscula, hífen e espaço não importam); com um pedaço dele, procurar pelo nome.
 - O estoque é o último relatório enviado, não o ERP em tempo real.
 - Unidade (metro, caixa, saco): só é conferida nos itens achados pelo nome; com código, vale a quantidade pedida vezes o preço do cadastro.
 - Sem consulta a fornecedores (ver os termos de uso de cada portal antes de automatizar).

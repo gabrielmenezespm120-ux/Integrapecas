@@ -188,10 +188,12 @@ repetido = app.cotar([item("", "CIMENTO 50KG")])[0][0]
 assert (repetido["produto"], repetido["duvida"], repetido["opcoes"][0]["codigo"]) == ("2001", "", "2001"), repetido
 
 # o que o vendedor escolhe vale para o próximo pedido igual
-def pedir(*itens, toques={}, quantidades={}):
-    """Um pedido pelo site. Devolve os itens como chegaram à tela; depois o vendedor toca em {posição: produto} e baixa a planilha."""
+def pedir(*itens, correcoes={}, toques={}, quantidades={}):
+    """Um pedido pelo site. Devolve os itens como chegaram à tela; depois o vendedor corrige {posição: texto}, toca em {posição: produto} e baixa."""
     na_tela = app.cotar(list(itens))[0]
     volta = json.loads(json.dumps(na_tela))
+    for n, texto in correcoes.items():
+        volta[n].update(app.corrigir(texto))
     for n, codigo in toques.items():
         volta[n].update(produto=codigo, tocado=True)
     for n, quantidade in quantidades.items():
@@ -295,6 +297,41 @@ assert app.termos("SOQUETE E10 +2") == {"soquete", "soqu*", "10", "2"}          
 app.escolher = ia({1: (["FILTRO DE OLEO MOTOR"], "")})
 pedir(item("", "滤清器", 1, "FILTRO DE OLEO"), toques={0: "4001"})                 # nome que o programa não sabe ler: não guarda
 assert pedir(item("", "机油", 1, "FILTRO DE OLEO"))[0]["lembrado"] is None        # senão valeria para qualquer outro nome desses
+
+# corrigir na tela: o vendedor digita o código ou o nome, e quem escolhe o produto é ele, sem gastar IA
+app.escolher, escolhido = None, lambda c: (c["produto"], c["tocado"], c["duvida"])
+certo = app.corrigir(" 10-20 ")
+assert escolhido(certo) == ("1020", True, "") and codigos(certo)[0] == "1020" and certo["opcoes"][0]["valor"] == 62.9, certo
+achou = app.corrigir("tubo esgoto 100")
+assert escolhido(achou) == (None, False, "É algum destes?") and codigos(achou)[0] == "1021", achou
+assert codigos(app.corrigir("26/6")) == ["5001"]                                  # número que está no nome também acha
+assert app.corrigir("porta")["opcoes"] == [] and app.corrigir("porta")["duvida"] == "não achei no estoque"
+
+def corrigido(texto, **mais):
+    """Um item lido errado ("LC1D09 CANO PRETO") que volta da tela corrigido."""
+    app.escolher = ia({})
+    return {**json.loads(json.dumps(app.cotar([item("LC1D09", "CANO PRETO", 2)])[0][0])), **app.corrigir(texto), **mais}
+
+assert preencher([corrigido("1020"), corrigido("tubo esgoto", produto="1021", tocado=True), corrigido("porta de madeira")]) == [
+    ("1020", "TUBO PVC ESG 50MM 6M", 2, 62.9, 30), ("1021", "TUBO PVC ESG 100MM 6M", 2, 98, 8),
+    (None, "porta de madeira", 2, None, None)]                                    # sem produto, vai o que ele digitou; o código era do que foi lido errado
+# o que foi corrigido é lembrado, mas só como pergunta: pode ter sido a leitura que errou, e não o nome que a loja usa
+durepox = item("", "DUREPOX")
+pedir(durepox, correcoes={0: "la de aço"}, toques={0: "6003"})
+assert veio(pedir(durepox)[0]) == (None, "6003", "Seria este?")
+app.escolher = ia({1: (["TUBO PVC ESG 50MM 6M"], "")})
+assert veio(pedir(cano("CANO CINZA 50MM"), correcoes={0: "1021"})[0]) == ("1020", None, "")
+assert veio(pedir(cano("CANO CINZA 50MM"))[0]) == (None, "1021", "Qual destes?")  # nem com a IA certa de outro: pergunta
+# item acrescentado na tela: sem o que o cliente escreveu, não há o que lembrar
+app.lembrar([{**item("", "", 1), "pedida": 1, **app.corrigir("1020")}])
+assert "|" not in app.carregar_escolhas() and "" not in app.carregar_escolhas()
+app.arquivo_escolhas().unlink()
+# acrescentou mais do que cabe no modelo: avisa, em vez de deixar o último de fora sem ninguém saber
+try:
+    preencher([corrigido("1020")] * 33)
+    assert False, "o item 33 ficou fora da planilha sem aviso"
+except ValueError as e:
+    assert "32" in str(e) and "33" in str(e), e
 
 # texto do cliente que começa com "=" não vira fórmula no Excel do vendedor
 app.escolher = ia({})
@@ -455,7 +492,10 @@ app.lembrar = lembrar
 assert site("/planilha", trocado)[0] == 200 and veio(chegou()[0]) == ("CRR-2040", "CRR-2040", "")
 app.arquivo_escolhas().unlink()
 app.extrair_itens = ler
-assert site("/planilha", b"[]", login=None)[0] == 401
+assert site("/planilha", b"[]", login=None)[0] == site("/corrigir", b"filtro", login=None)[0] == 401
+st, _, corpo = site("/corrigir", "correia poly-v".encode())         # corrigir um item: os produtos parecidos, na hora
+assert st == 200 and codigos(json.loads(corpo))[0] == "TRK-0110", (st, corpo)
+assert site("/corrigir", b"\xff\xfe")[0] == 422
 st, _, msg = site("/planilha", json.dumps([{**pedido["itens"][0], "produto": "SUMIU"}]).encode())
 assert st == 422 and "SUMIU" in msg.decode(), msg
 assert site("/planilha", b"isto nao e um pedido")[0] == 422

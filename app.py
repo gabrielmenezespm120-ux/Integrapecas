@@ -429,7 +429,8 @@ def cotar(itens: list[dict]) -> tuple[list[dict], list[str]]:
     Achado pelo código não tem opções: o produto vai em "cadastro", para a tela mostrar o pedido inteiro.
     "lembrado" é o que o vendedor escolheu da última vez para um pedido igual. Já vem em "produto", sem perguntar à IA, se ela não
     tinha dúvida; se tinha ("depende"), a resposta muda com o cliente: a pergunta é feita de novo, com o lembrado em primeiro.
-    A tela devolve os mesmos itens a planilha() e lembrar(), com "produto" e "quantidade" corrigidos e "tocado" no que foi escolhido.
+    A tela devolve os mesmos itens a planilha() e lembrar(), com "produto" e "quantidade" corrigidos, "tocado" no que foi escolhido
+    e "corrigido" no que o vendedor digitou de novo.
     Pelo nome, o Claude só aponta números da lista que o programa montou: produto e preço vêm sempre do estoque.
     """
     estoque, vagas, conferir = carregar_estoque(), CFG["linha_final"] - CFG["linha_inicial"] + 1, []
@@ -503,6 +504,21 @@ def cotar(itens: list[dict]) -> tuple[list[dict], list[str]]:
     return itens, conferir
 
 
+def corrigir(texto: str) -> dict:
+    """O código ou nome que o vendedor digitou no lugar de um item → o que muda nele, no formato de cotar(). Sem IA: quem escolhe é ele.
+
+    "depende": o produto tocado aqui só é lembrado como sugestão, porque pode ter sido a leitura do pedido que errou.
+    """
+    texto, estoque = texto.strip(), carregar_estoque()
+    certo = estoque.get(normalizar(texto))
+    servem = parecidos(termos_do_pedido({"codigo": "", "descricao": texto, "busca": ""}), estoque, indice(estoque))
+    if certo:
+        servem = [certo] + [cad for cad in servem if cad != certo]
+    return {"corrigido": texto, "produto": certo["codigo"] if certo else None, "tocado": bool(certo), "lembrado": None, "depende": True,
+            "duvida": "" if certo else "É algum destes?" if servem else "não achei no estoque",
+            "opcoes": [para_tela(cad) for cad in servem]}
+
+
 def em_texto(itens: list[dict]) -> list[str]:
     """Itens de cotar() → lista de conferir do WhatsApp (no site o vendedor toca na opção)."""
     linhas, pelo_nome = [], ["Achei pelo nome, confira:"]
@@ -519,18 +535,23 @@ def em_texto(itens: list[dict]) -> list[str]:
 
 def planilha(itens: list[dict], para: str) -> Path:
     """Itens de cotar() → modelo preenchido. Nome, preço e estoque saem sempre do cadastro, pelo código em "produto"."""
-    estoque, col = carregar_estoque(), CFG["colunas"]
+    estoque, col, linhas = carregar_estoque(), CFG["colunas"], range(CFG["linha_inicial"], CFG["linha_final"] + 1)
+    if len(itens) > len(linhas):
+        raise ValueError(f"o orçamento tem {len(itens)} itens e a planilha só tem {len(linhas)} linhas")
     wb = load_workbook(BASE / CFG["modelo_xlsx"])
     ws = wb.active
     ws[CFG["celula_data"]] = date.today().strftime("%d/%m/%Y")
-    for linha, item in zip(range(CFG["linha_inicial"], CFG["linha_final"] + 1), itens):
+    for linha, item in zip(linhas, itens):
         cad = estoque.get(normalizar(item["produto"])) if item["produto"] else None
         if item["produto"] and not cad:
             raise ValueError(f"o produto {item['produto']} saiu do estoque, mande o pedido de novo")
         preco = num(cad["preco"]) if cad else None
         # opção escolhida no lugar de um código que não existe: vale o código do produto que tem esse preço
         codigo = cad["codigo"] if cad and not (item["codigo"] and mesmo_codigo(item, cad)) else item["codigo"]
-        for coluna, texto in (("codigo", codigo), ("descricao", cad["descricao"] if cad else item["descricao"])):
+        descricao = cad["descricao"] if cad else item["descricao"]
+        if item.get("corrigido") and not cad:
+            codigo, descricao = "", item["corrigido"]
+        for coluna, texto in (("codigo", codigo), ("descricao", descricao)):
             celula = ws[f"{col[coluna]}{linha}"]
             celula.value, celula.data_type = texto, "s"  # texto do cliente que começa com "=" não vira fórmula
         ws[f"{col['qtd']}{linha}"] = float(item["quantidade"])
@@ -625,7 +646,7 @@ class Servidor(BaseHTTPRequestHandler):
 
     def do_POST(self):
         rota = urlparse(self.path).path
-        if rota in ("/orcamento", "/planilha", "/estoque"):
+        if rota in ("/orcamento", "/corrigir", "/planilha", "/estoque"):
             self._site(rota)
         else:
             self._webhook()
@@ -666,6 +687,9 @@ class Servidor(BaseHTTPRequestHandler):
                     self._responder(200, json.dumps({"itens": itens, "avisos": avisos}, ensure_ascii=False), "application/json")
                 else:
                     self._responder(422, "Não encontrei itens nesse pedido. " + " ".join(avisos))
+                return
+            if rota == "/corrigir":  # entre um passo e outro, para cada item que o vendedor quiser corrigir
+                self._responder(200, json.dumps(corrigir(dados.decode()), ensure_ascii=False), "application/json")
                 return
             itens = json.loads(dados)  # 2º passo: os mesmos itens, com o que o vendedor escolheu
             caminho = planilha(itens, nome)
