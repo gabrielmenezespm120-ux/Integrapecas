@@ -10,7 +10,7 @@ O vendedor manda o pedido do cliente (texto, foto/print, PDF, planilha ou áudio
 - `pagina.html`: a tela do orçamento (`/entrar`), com usuário e senha e a mesma cara da apresentação
 - `config.json`: modelo do cliente (qual planilha, quais colunas, onde fica o estoque)
 - `escolhas.json`: o que os vendedores da loja já escolheram, ao lado do arquivo de estoque. O programa cria sozinho, não vai para o GitHub e entra no backup do servidor. Apagar = esquecer tudo
-- `demo/`: dados fictícios (`estoque.csv`, `modelo.xlsx` gerado por `criar_modelo.py`) e `ver.py`, que abre o site com IA simulada
+- `demo/`: dados fictícios e `ver.py`, que abre o site com IA simulada. `loja.csv` é a loja de construção que aparece nele; `estoque.csv` (peças) é o do `teste.py` e do `config.json`; `modelo.xlsx` é gerado por `criar_modelo.py`
 - `teste.py`: teste local, sem WhatsApp e sem gastar API
 - `teste_ia/`: teste com a IA de verdade, gasta crédito da API. Rodar `chave.py`, colar a chave em http://localhost:5695 e rodar `rodar.py`
 - `sincronizar.ps1`: envia as mudanças para o GitHub; roda sozinho no fim de cada resposta do Claude (hook `Stop` em `~/.claude/settings.json`). Log em `%TEMP%\orcamento-sync.log`. Em outro PC: clonar o repositório e, se quiser o envio automático lá, ajustar o caminho do script no hook.

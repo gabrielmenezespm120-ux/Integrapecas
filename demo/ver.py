@@ -1,4 +1,4 @@
-"""Abre o site com o estoque de exemplo e IA de mentira, para ver as telas sem chave e sem gastar: http://localhost:5696
+"""Abre o site com uma loja de construção de exemplo e IA de mentira, para ver as telas sem chave e sem gastar: http://localhost:5696
 A entrada é a apresentação; o botão Entrar leva à tela do orçamento, aqui sem senha.
 Qualquer pedido dá o mesmo resultado, com um item de cada tipo. Baixe a planilha e mande outro pedido para ver o que ele aprendeu."""
 import re
@@ -9,11 +9,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import app
 
-ITENS = [("FLT-1001", "FILTRO DE OLEO", 4, ""), ("", "FILTRO DE AR", 2, ""), ("", "OLEO MOTOR 15W40", 1, "GALAO 20 L"),
-         ("PST-3399", "PASTILHA DE FREIO DIANTEIRA", 1, ""), ("", "CORREIA POLY-V", 1, ""), ("", "TAPETE DE BORRACHA", 1, "")]
-ESCOLHAS = {2: (["FILTRO DE AR PRIMARIO", "FILTRO DE AR SECUNDARIO (SEGURANCA)"], "Primário ou secundário?"),
-            3: (["OLEO MOTOR 15W40 CI-4 (LITRO)"], "O cadastro é por litro. São 20 litros?"),
-            4: (["PASTILHA DE FREIO DIANTEIRA (JOGO)"], ""), 5: (["CORREIA POLY-V DO MOTOR"], "")}
+app.CFG["estoque_csv"] = "demo/loja.csv"
+ITENS = [("DJ-1020", "DISJUNTOR 20A", "", 3, ""), ("", "CANO DE 50", "TUBO", 4, "BARRA"), ("", "CABO FLEXIVEL 2,5MM AZUL", "", 100, "M"),
+         ("TRM-3344", "TRENA 5M", "", 1, ""), ("", "CIMENTO 50KG", "", 10, "SACO"), ("", "TELHA TRANSPARENTE", "", 2, "")]
+ESCOLHAS = {2: (["TUBO ESGOTO 50MM 6M", "TUBO SOLD AGUA FRIA 50MM 6M"], "Esgoto ou água fria?"),
+            3: (["CABO FLEX 2,5MM AZUL ROLO 100M"], "O cadastro é rolo de 100 m. É 1 rolo?"),
+            4: (["TRENA EMBORRACHADA 5M"], ""), 5: (["CIMENTO CP II 50KG"], "")}
 
 
 def escolher(texto):
@@ -22,7 +23,7 @@ def escolher(texto):
             for n, (produtos, duvida) in ESCOLHAS.items() if f"Item {n}: " in texto]
 
 
-app.extrair_itens = lambda blocos: {"observacao": "", "itens": [dict(codigo=c, descricao=d, busca="", quantidade=q, unidade=u) for c, d, q, u in ITENS]}
+app.extrair_itens = lambda blocos: {"observacao": "", "itens": [dict(codigo=c, descricao=d, busca=b, quantidade=q, unidade=u) for c, d, b, q, u in ITENS]}
 app.escolher = escolher
 app.Servidor._logado = lambda self: "demonstracao"  # sem senha: por isso só atende este computador
 app.arquivo_escolhas().unlink(missing_ok=True)  # cada vez que abre, começa sem lembrar de nada

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FastQuote: orçamento automático para distribuidoras de peças</title>
+<title>FastQuote: o pedido chega no WhatsApp, o orçamento sai pronto</title>
 <link rel="icon" type="image/svg+xml" href="marca/logo.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=Caveat:wght@500;600&display=swap" rel="stylesheet">
@@ -15,7 +15,8 @@
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
   body { margin: 0; background: var(--chapa); color: var(--tinta); font: 17px/1.6 Barlow, system-ui, sans-serif; }
-  h1, h2, h3 { font-family: "Barlow Condensed", sans-serif; line-height: 1.02; margin: 0; letter-spacing: -0.01em; }
+  h1, h2, h3 { font-family: "Barlow Condensed", sans-serif; line-height: 1.02; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+  p { text-wrap: pretty; }
   a { color: inherit; }
   .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
   :focus-visible { outline: 3px solid var(--sinal); outline-offset: 2px; }
@@ -44,24 +45,50 @@
   .bt-cheio:hover { background: #24364A; }
   .bt-vazio:hover { background: var(--branco); }
 
-  .hero { padding-top: 72px; padding-bottom: 56px; display: grid; grid-template-columns: 1.05fr 1fr; gap: 56px; align-items: center; }
-  .hero h1 { font-size: clamp(46px, 6.4vw, 84px); font-weight: 700; text-transform: none; }
-  .hero p { font-size: 20px; color: var(--aco); max-width: 34ch; margin: 22px 0 30px; }
+  .hero { padding-top: 56px; padding-bottom: 64px; display: grid; grid-template-columns: 1fr minmax(0, 1fr); gap: 56px; align-items: start; }
+  .hero h1 { font-size: clamp(46px, 6.4vw, 84px); font-weight: 700; }
+  .hero h1 span { display: block; text-wrap: balance; }
+  .hero > div > p:not(.nota) { font-size: 20px; color: var(--aco); max-width: 38ch; margin: 22px 0 30px; }
   .hero .acoes { display: flex; gap: 12px; flex-wrap: wrap; }
-  .nota { font-size: 14px; color: var(--aco); margin-top: 14px; }
+  .nota { font-size: 15px; color: var(--aco); margin: 14px 0 0; max-width: 46ch; }
 
-  /* a vista explodida: pedido -> peças -> planilha */
-  .bancada { position: relative; background: var(--branco); border: 1px solid var(--linha); border-radius: 6px; padding: 22px; }
-  .bancada::before { content: ""; position: absolute; inset: 0; background-image: linear-gradient(var(--linha) 1px, transparent 1px), linear-gradient(90deg, var(--linha) 1px, transparent 1px); background-size: 24px 24px; opacity: .35; border-radius: 6px; pointer-events: none; }
-  .zap { position: relative; background: #E7F6E9; border-radius: 10px 10px 2px 10px; padding: 12px 14px; font-size: 15px; max-width: 88%; margin-left: auto; }
-  .zap small { display: block; text-align: right; color: var(--aco); font-size: 12px; }
-  .seta { position: relative; display: flex; align-items: center; gap: 10px; margin: 16px 0; color: var(--aco); font-size: 13px; font-weight: 600; }
+  /* a bancada: escolhe o ramo, chega o pedido, sai o orçamento */
+  .bancada { background: var(--branco); border: 1px solid var(--linha); border-radius: 6px; overflow: hidden; }
+  .abas { margin: 0; padding: 0; border: 0; min-width: 0; }
+  .abas legend { padding: 14px 20px 12px; font-weight: 600; }
+  .abas div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--linha); border: solid var(--linha); border-width: 1px 0; }
+  .abas label { display: grid; place-items: center; min-height: 44px; padding: 6px; background: var(--branco); font-size: 15px; font-weight: 600; line-height: 1.2; text-align: center; cursor: pointer; }
+  .abas label:hover { background: var(--chapa); }
+  .abas label:has(:checked) { background: var(--sinal); }
+  .abas label:has(:focus-visible) { outline: 3px solid var(--tinta); outline-offset: -3px; }
+  .abas input { position: absolute; opacity: 0; pointer-events: none; }
+  .mesa, .palco { background-image: linear-gradient(rgba(201,209,216,.5) 1px, transparent 1px), linear-gradient(90deg, rgba(201,209,216,.5) 1px, transparent 1px); background-size: 24px 24px; }
+  .mesa { padding: 18px 20px 0; }
+  .zap { width: fit-content; max-width: 90%; margin-left: auto; padding: 10px 12px 8px; background: #E7F6E9; border-radius: 10px 10px 2px 10px; font-size: 15px; line-height: 1.5; }
+  .zap[hidden] { display: none; }
+  .zap small { display: block; margin-top: 4px; text-align: right; color: var(--aco); font-size: 12px; line-height: 1.2; }
+  .zap p { margin: 6px 0 0; }
+  .doc { background: #FFFEFA; border: 1px solid var(--linha); border-radius: 3px; padding: 7px 12px; font-size: 13.5px; line-height: 1.45; }
+  .doc b { display: block; }
+  .arq { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; font-weight: 600; line-height: 1.2; }
+  .arq i { padding: 3px 6px; border-radius: 3px; background: var(--erro); color: #fff; font: 700 11px/1.2 Barlow, sans-serif; }
+  .arq i.xls { background: var(--ok); }
+  .audio { display: flex; align-items: center; gap: 10px; }
+  .audio svg { flex: none; width: 34px; height: 34px; } .audio svg.onda { flex: 1; width: auto; min-width: 0; height: 26px; }
+  .seta { display: flex; align-items: center; gap: 10px; margin: 14px 0; color: var(--aco); font-size: 14px; font-weight: 600; }
   .seta::after { content: ""; flex: 1; border-top: 2px dashed var(--aco); }
-  table.orc { position: relative; width: 100%; border-collapse: collapse; font-size: 14px; background: var(--branco); }
+  /* a folha do orçamento, com a ponta dobrada como a do logo */
+  .folha-orc { position: relative; padding: 10px 14px 4px; background: var(--branco); border: 2px solid var(--tinta); border-radius: 3px; }
+  .folha-orc::before { content: ""; position: absolute; top: -2px; right: -2px; width: 26px; height: 26px; border: solid var(--tinta); border-width: 0 0 2px 2px; background: linear-gradient(to top right, var(--linha) calc(50% - 1px), var(--tinta) calc(50% - 1px) calc(50% + 1px), var(--branco) calc(50% + 1px)); }
+  .folha-orc .cab { display: flex; align-items: baseline; gap: 10px; margin: 0 30px 2px 0; font-size: 14px; color: var(--aco); }
+  .folha-orc table.orc :is(th, td) { padding-left: 5px; padding-right: 5px; }
+  .folha-orc .cab b { font: 700 24px/1.2 "Barlow Condensed", sans-serif; color: var(--tinta); }
+
+  table.orc { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--branco); }
   table.orc th { text-align: left; font: 600 13px Barlow, sans-serif; color: var(--aco); border-bottom: 2px solid var(--tinta); padding: 6px 8px; }
-  table.orc td { border-bottom: 1px solid var(--linha); padding: 7px 8px; }
+  table.orc td { border-bottom: 1px solid var(--linha); padding: 7px 8px; text-wrap: balance; }
   table.orc td.cod { font-weight: 600; white-space: nowrap; }
-  table.orc td.num { text-align: right; white-space: nowrap; }
+  table.orc .num { text-align: right; white-space: nowrap; }
   table.orc tfoot td { font-weight: 700; border: 0; font-size: 16px; }
   .chip { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 3px; white-space: nowrap; }
   .chip.ok { background: #DDF1E4; color: var(--ok); } .chip.zero { background: #FDEBD3; color: var(--alerta); } .chip.ver { background: #FDE2E0; color: var(--erro); }
@@ -76,21 +103,26 @@
   .faixa b { display: block; font: 700 40px "Barlow Condensed", sans-serif; color: var(--sinal); }
   .faixa span { color: #B7C3CF; font-size: 15px; }
 
-  /* figuras das máquinas (cartum, mesma linha amarela) */
-  .maquinas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
-  .maquinas + .nota { font-size: 16px; margin-top: 22px; }
-  #maq-empilhadeira { order: 1; }
-  .maq { background: var(--branco); border: 1px solid var(--linha); border-radius: 6px; overflow: hidden; }
-  .palco { padding: 14px 10px 0; border-bottom: 3px solid var(--tinta); background-image: linear-gradient(rgba(201,209,216,.5) 1px, transparent 1px), linear-gradient(90deg, rgba(201,209,216,.5) 1px, transparent 1px); background-size: 24px 24px; }
+  /* os ramos: figuras em cartum, mesma linha amarela */
+  .ramos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+  .ramo { background: var(--branco); border: 1px solid var(--linha); border-radius: 6px; overflow: hidden; }
+  .palco { padding: 14px 10px 0; border-bottom: 3px solid var(--tinta); }
   .palco svg { display: block; width: 100%; height: auto; }
-  .maq h3 { font-size: 26px; padding: 16px 18px 4px; }
-  .maq p { margin: 0; padding: 0 18px 20px; color: var(--aco); font-size: 15px; line-height: 1.45; }
+  .ramo h3 { font-size: 25px; padding: 16px 18px 4px; }
+  .ramo p { margin: 0; padding: 0 18px 20px; color: var(--aco); font-size: 15.5px; line-height: 1.45; }
+  .serve { display: grid; grid-template-columns: 1fr 1.3fr; gap: 20px 56px; align-items: center; margin-top: 20px; padding: 28px; background: var(--branco); border: 1px solid var(--linha); border-radius: 6px; }
+  .serve h3 { font-size: 34px; }
+  .serve p { margin: 8px 0 0; color: var(--aco); }
+  .serve ul { margin: 0; padding: 0; list-style: none; }
+  .serve li { position: relative; padding: 12px 0 12px 42px; font-weight: 500; line-height: 1.4; border-top: 1px solid var(--linha); }
+  .serve li:first-child { border-top: 0; }
+  .serve li::before { content: ""; position: absolute; left: 0; top: 11px; width: 26px; height: 26px; border: 2px solid var(--tinta); border-radius: 3px; background: var(--sinal) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2315202B' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8.500l3.500 3.500 6.500-8'/%3E%3C/svg%3E") center/16px no-repeat; }
   .cartum .c { stroke: var(--tinta); stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round; }
   .cartum .am { fill: var(--sinal); } .cartum .es { fill: #2A3644; } .cartum .vd { fill: #CFE3F0; }
   .cartum .ac { fill: #9AA8B5; } .cartum .br { fill: #fff; } .cartum .pa { fill: #D9A066; } .cartum .sb { fill: var(--tinta); opacity: .12; }
 
   /* abertura: a empilhadeira entrega a planilha depois que as linhas entram */
-  .entrega { position: relative; display: flex; align-items: flex-end; gap: 14px; margin-top: 18px; border-bottom: 3px solid var(--tinta); overflow: hidden; }
+  .entrega { display: flex; align-items: flex-end; gap: 14px; margin: 14px -20px 0; padding: 0 20px; border-bottom: 3px solid var(--tinta); overflow: hidden; }
   .entrega svg { width: 190px; flex: none; display: block; }
   .entrega p { margin: 0 0 16px; font-size: 14px; color: var(--aco); line-height: 1.4; }
   .entrega p b { display: block; color: var(--tinta); font: 700 22px "Barlow Condensed", sans-serif; }
@@ -146,23 +178,20 @@
   .tela { background: var(--branco); border: 1px solid var(--linha); border-radius: 8px; overflow: hidden; }
   .tela .topo { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--linha); background: #F7F9FA; font-size: 13px; color: var(--aco); }
   .tela .topo i { width: 10px; height: 10px; border-radius: 50%; background: var(--linha); display: inline-block; }
-  .tela .corpo { display: grid; grid-template-columns: 220px 1fr 300px; min-height: 420px; }
-  .lado { border-right: 1px solid var(--linha); padding: 18px 14px; font-size: 14px; }
-  .lado .novo { display: block; text-align: center; background: var(--sinal); color: var(--tinta); font-weight: 700; padding: 10px; border-radius: 4px; text-decoration: none; margin-bottom: 18px; }
-  .lado p { margin: 0 0 6px; color: var(--aco); font-size: 12px; font-weight: 600; }
-  .lado a.h { display: block; padding: 8px 10px; border-radius: 4px; text-decoration: none; }
-  .lado a.h.ativo { background: var(--chapa); font-weight: 600; }
-  .lado a.h small { display: block; color: var(--aco); font-size: 12px; }
-  .meio { padding: 22px; }
-  .meio h3 { font-size: 30px; }
-  .meio .sub { color: var(--aco); font-size: 14px; margin: 4px 0 16px; }
-  .direita { border-left: 1px solid var(--linha); padding: 22px; background: #F7F9FA; font-size: 14px; }
-  .direita h4 { margin: 0 0 10px; font: 600 15px Barlow, sans-serif; }
-  .conf { background: var(--branco); border: 1px solid var(--linha); border-left: 4px solid var(--erro); padding: 10px 12px; margin-bottom: 10px; }
-  .conf.z { border-left-color: var(--alerta); }
-  .conf b { display: block; }
-  .conf span { color: var(--aco); font-size: 13px; }
-  .direita .bt { width: 100%; text-align: center; margin-top: 8px; }
+  .tela .corpo { display: grid; grid-template-columns: minmax(0, 1fr) 380px; }
+  .meio { padding: 24px 28px 28px; }
+  .meio h3 { font-size: 32px; margin-bottom: 14px; }
+  .meio table.orc { font-size: 15px; }
+  .soma { display: flex; justify-content: space-between; margin: 16px 8px 0; font: 700 32px/1.1 "Barlow Condensed", sans-serif; }
+  .falta { margin: 4px 8px 16px; color: var(--alerta); font-weight: 500; }
+  .meio .bt { display: block; text-align: center; }
+  .direita { border-left: 1px solid var(--linha); padding: 24px; background: #F7F9FA; line-height: 1.35; }
+  .direita h4 { margin: 0 0 12px; font: 700 24px/1.1 "Barlow Condensed", sans-serif; }
+  .conf { background: var(--branco); border: 1px solid var(--linha); border-left: 4px solid var(--erro); padding: 14px; font-size: 16px; }
+  .conf > b { display: block; font-weight: 600; } .conf > span { color: var(--alerta); font-weight: 500; }
+  .op { display: flex; gap: 12px; align-items: center; margin-top: 8px; padding: 10px 12px; border: 1px solid var(--linha); border-radius: 4px; }
+  .op::before { content: ""; flex: none; width: 18px; height: 18px; border: 2px solid var(--aco); border-radius: 50%; }
+  .op small { display: block; font-size: 14px; color: var(--aco); } .op small b { font-weight: 600; color: var(--tinta); }
 
   .planos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
   .plano { background: var(--branco); border: 1px solid var(--linha); padding: 28px; border-radius: 6px; display: flex; flex-direction: column; }
@@ -173,6 +202,8 @@
   .plano ul { padding: 0; list-style: none; margin: 18px 0 24px; flex: 1; }
   .plano li { padding: 8px 0; border-top: 1px solid var(--linha); color: var(--aco); }
   .plano li b { color: var(--tinta); font-weight: 600; }
+  .plano .bt { text-align: center; }
+  .planos + .nota { margin-top: 28px; max-width: none; font-size: 16px; }
 
   .faq { display: grid; grid-template-columns: 1fr 1fr; gap: 0 56px; }
   details { border-top: 1px solid var(--linha); padding: 18px 0; }
@@ -183,7 +214,7 @@
 
   .fim { background: var(--sinal); padding: 72px 0; }
   .fim .wrap { display: flex; justify-content: space-between; align-items: center; gap: 32px; flex-wrap: wrap; }
-  .fim h2 { font-size: clamp(36px, 4.6vw, 60px); max-width: 16ch; }
+  .fim h2 { font-size: clamp(36px, 4.6vw, 60px); max-width: 24ch; }
   footer { padding: 28px 0; font-size: 14px; color: var(--aco); }
   footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 
@@ -192,21 +223,21 @@
     .hero, .titulo, .faq { grid-template-columns: 1fr; gap: 28px; }
     .hero { padding-top: 40px; }
     .faixa .wrap, .passos, .planos, .recursos { grid-template-columns: 1fr; }
-    .maquinas { grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .ramos { grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .serve { grid-template-columns: minmax(0, 1fr); padding: 22px; margin-top: 14px; }
     .prova { grid-template-columns: minmax(0, 1fr); gap: 28px; }
     .dificeis { grid-template-columns: repeat(2, 1fr); margin-top: 40px; }
     .faixa div.item { border-left: 0; border-top: 1px solid #2E4157; padding-left: 0; }
     .faixa div.item:first-child { border-top: 0; }
     .passo + .passo { padding-left: 0; border-left: 0; border-top: 1px solid var(--linha); }
     .tela .corpo { grid-template-columns: minmax(0, 1fr); }
-    .lado { display: none; }
     .direita { border-left: 0; border-top: 1px solid var(--linha); }
     section.bloco { padding: 60px 0; }
     table.orc { font-size: 13px; }
   }
   .marca, .bt { white-space: nowrap; }
-  @media (max-width: 520px) { .wrap { padding-left: 16px; padding-right: 16px; } .hide-sm, nav .bt-cheio { display: none; } .maq h3 { font-size: 21px; padding: 12px 12px 4px; } .maq p { font-size: 14px; padding: 0 12px 14px; } .entrega svg { width: 150px; } .entrega p b { font-size: 19px; }
-    .hero { grid-template-columns: minmax(0, 1fr); } .bancada { padding: 14px; }
+  @media (max-width: 520px) { .wrap { padding-left: 16px; padding-right: 16px; } .hide-sm, nav .bt-cheio { display: none; } .ramo h3 { font-size: 21px; padding: 12px 12px 4px; } .ramo p { font-size: 14.5px; padding: 0 12px 14px; } .entrega svg { width: 150px; } .entrega p b { font-size: 19px; }
+    .hero { grid-template-columns: minmax(0, 1fr); } .mesa { padding: 16px 12px 0; } .folha-orc { padding: 8px 8px 2px; } .entrega { margin: 14px -12px 0; padding: 0 12px; }
     .papel { font-size: 22px; } .dificeis { grid-template-columns: 1fr; gap: 20px; } table.orc th, table.orc td { padding: 6px 4px; }
     .meio, .direita { padding: 16px 14px; } .chip { display: inline-block; padding: 2px 5px; white-space: normal; line-height: 1.25; } }
   @media (max-width: 340px) { table.orc { zoom: .84; } }
@@ -226,32 +257,63 @@
       </svg>
       FastQuote
     </a>
-    <nav><a href="#segmentos">Para quem é</a><a href="#como">Como funciona</a><a href="#sistema">O sistema</a><a href="#planos">Planos</a><a class="bt bt-vazio" href="/entrar">Entrar</a><a class="bt bt-cheio" href="#contato">Pedir demonstração</a></nav>
+    <nav><a href="#ramos">Para quem é</a><a href="#como">Como funciona</a><a href="#sistema">O sistema</a><a href="#planos">Planos</a><a class="bt bt-vazio" href="/entrar">Entrar</a><a class="bt bt-cheio" href="#contato">Pedir demonstração</a></nav>
   </div>
 </header>
 
 <main>
   <div class="wrap hero">
     <div>
-      <h1>O pedido chega no WhatsApp. O orçamento sai pronto.</h1>
-      <p>Foto, áudio, PDF ou texto bagunçado: o sistema lê, confere no seu estoque e devolve a planilha no modelo da sua empresa, com preço.</p>
+      <h1><span>O pedido chega no WhatsApp.</span> <span>O orçamento sai pronto.</span></h1>
+      <p>Para loja ou distribuidora de qualquer ramo. Foto, áudio, PDF ou texto bagunçado: o FastQuote acha cada item na sua tabela de preços e monta a planilha da sua empresa.</p>
       <div class="acoes">
         <a class="bt bt-cheio" href="#contato">Mande um pedido de ontem</a>
         <a class="bt bt-vazio" href="#como">Ver como funciona</a>
       </div>
-      <p class="nota">Devolvemos o orçamento pronto em 5 minutos, sem compromisso.</p>
+      <p class="nota">Com a sua tabela de preços, devolvemos o orçamento pronto para você comparar. Sem compromisso.</p>
     </div>
 
-    <div class="bancada" aria-label="Exemplo: pedido do WhatsApp virando orçamento">
-      <div class="zap">Bom dia! Orçamento p/ revisão do Atego 2426: filtro de óleo, combustível, separador, ar primário e secundário, secador APU, 22 L de 15W40 e 2 fluido DOT 4<small>09:41</small></div>
-      <div class="seta">lido e conferido no estoque</div>
-      <table class="orc">
-        <thead><tr><th>Código</th><th>Peça</th><th class="hide-sm">Qtd</th><th style="text-align:right">Total</th><th>Estoque</th></tr></thead>
-        <tbody id="linhas"></tbody>
-        <tfoot><tr><td colspan="2"></td><td class="hide-sm"></td><td class="num" id="total">R$ 0,00</td><td></td></tr></tfoot>
-      </table>
-      <div class="entrega cartum">
-        <svg viewBox="0 10 214 122" aria-hidden="true">
+    <div class="bancada" role="group" aria-label="Exemplo: o pedido do cliente vira orçamento">
+      <fieldset class="abas">
+        <legend>Escolha o seu ramo e veja um exemplo</legend>
+        <div>
+          <label><input type="radio" name="ramo" value="construcao" checked>Construção</label>
+          <label><input type="radio" name="ramo" value="eletrica">Elétrica</label>
+          <label><input type="radio" name="ramo" value="autopecas">Autopeças</label>
+          <label><input type="radio" name="ramo" value="limpeza">Limpeza e EPI</label>
+          <label><input type="radio" name="ramo" value="papelaria">Papelaria</label>
+          <label><input type="radio" name="ramo" value="alimentos">Alimentos</label>
+        </div>
+      </fieldset>
+      <div class="mesa">
+                <div class="zap" data-ramo="construcao">Bom dia! Me passa o preço: 10 saco de cimento, 2 m³ de areia média, 6 barra de ferro 3/8, 4 cano de esgoto de 50 e 1 lata de tinta branca 18 litros<small>09:41</small></div>
+        <div class="zap" data-ramo="eletrica" hidden>
+          <div class="doc">3 disjuntor DIN 20A curva C<br>1 contator 9A 220V<br>2 rolo cabo flex 2,5 azul<br>10 tomada 2P+T 10A<br>5 fita isolante 20 m</div>
+          <div class="arq"><i class="xls">XLSX</i>Lista da obra</div><small>10:15</small>
+        </div>
+        <div class="zap" data-ramo="autopecas" hidden>
+          <div class="audio">
+            <svg viewBox="0 0 34 34" role="img" aria-label="Mensagem de áudio"><circle cx="17" cy="17" r="17" fill="#15202B"/><path d="M13 10 l12 7 l-12 7 z" fill="#F5B700"/></svg>
+            <svg class="onda" viewBox="0 0 150 26" preserveAspectRatio="none" aria-hidden="true"><path fill="none" stroke="#5B6B7A" stroke-width="3" stroke-linecap="round" d="M3 11v4 M10 8v10 M17 4v18 M24 9v8 M31 6v14 M38 2v22 M45 7v12 M52 10v6 M59 5v16 M66 3v20 M73 8v10 M80 11v4 M87 6v14 M94 2v22 M101 7v12 M108 9v8 M115 5v16 M122 8v10 M129 10v6 M136 7v12 M143 11v4"/></svg>
+            0:18
+          </div>
+          <p>“Vê pra mim um jogo de pastilha dianteira do Gol G5, dois amortecedor traseiro, quatro vela, quatro litro de 5W30 e a correia do alternador”</p><small>07:52</small>
+        </div>
+        <div class="zap" data-ramo="limpeza" hidden>
+          <div class="doc">5 cx luva nitrílica tam. M<br>10 un capacete branco com carneira<br>20 pct papel toalha<br>4 pct saco de lixo 100 L<br>6 un detergente 5 L</div>
+          <div class="arq"><i>PDF</i>Solicitação de compra 118</div><small>14:03</small>
+        </div>
+        <div class="zap" data-ramo="papelaria" hidden>
+          <div class="foto-img"><div class="doc"><b>Lista de material, 5º ano</b>4 cadernos universitários<br>1 lápis de cor com 24 cores<br>2 colas brancas<br>1 pacote de sulfite A4<br>1 tinta guache com 6 cores</div></div><small>18:20</small>
+        </div>
+        <div class="zap" data-ramo="alimentos" hidden>Boa noite! Pra quinta: 5 fardo de arroz, 10 caixa de leite integral, 2 caixa de óleo de soja, 12 quilo de mussarela e 3 molho de tomate 2 kg. Obrigado!<small>21:37</small></div>
+        <div class="seta">lido e conferido na tabela da empresa</div>
+        <div class="folha-orc">
+          <div class="cab"><b>Orçamento</b>Sua empresa</div>
+          <table class="orc" id="exemplo"></table>
+        </div>
+        <div class="entrega cartum">
+          <svg viewBox="0 10 214 122" aria-hidden="true">
           <ellipse class="sb" cx="110" cy="128" rx="96" ry="4"/>
           <rect class="c ac" x="138" y="14" width="12" height="108" rx="3"/>
           <path class="c" fill="none" d="M62 74 L66 26 H128 L134 74"/>
@@ -272,146 +334,172 @@
           <circle class="c es" cx="118" cy="112" r="15"/><circle class="br" cx="118" cy="112" r="5"/>
           <circle class="c es" cx="54" cy="114" r="12"/><circle class="br" cx="54" cy="114" r="4"/>
         </svg>
-        <p><b>Planilha pronta</b>no modelo da sua empresa, para enviar ao cliente</p>
+          <p><b>Planilha pronta</b>no modelo da sua empresa, para enviar ao cliente</p>
+        </div>
       </div>
     </div>
   </div>
 
   <div class="faixa">
     <div class="wrap">
-      <div class="item"><b>&lt; 1 min</b><span>do pedido à planilha pronta</span></div>
       <div class="item"><b>Qualquer formato</b><span>texto, print, foto de papel, PDF, planilha e áudio</span></div>
-      <div class="item"><b>Seu modelo</b><span>a planilha sai igual à que sua equipe já usa</span></div>
+      <div class="item"><b>Seus preços</b><span>saem da tabela que o seu sistema já exporta</span></div>
+      <div class="item"><b>Sua planilha</b><span>o orçamento sai igual ao que a sua equipe já usa</span></div>
     </div>
   </div>
 
-  <section class="bloco" id="segmentos">
+  <section class="bloco" id="ramos">
     <div class="wrap">
-      <div class="titulo"><h2>Para quem vende peça automotiva, da linha leve à pesada</h2><p>Cada ramo pede peça de um jeito. O sistema entende o pedido de balcão de cada um e confere no estoque da sua distribuidora.</p></div>
-      <div class="maquinas cartum">
-        <div class="maq">
-          <div class="palco"><svg viewBox="0 10 200 122" role="img" aria-label="Carro de passeio">
-            <ellipse class="sb" cx="104" cy="128" rx="88" ry="4"/>
-            <path class="c am" d="M16 106 V90 q0-10 10-12 l30-6 l22-24 q4-4 10-4 h48 q6 0 10 4 l24 26 l14 2 q10 2 10 12 V106 z"/>
-            <path class="c vd" d="M66 72 L82 54 h22 v18 z"/>
-            <path class="c vd" d="M112 54 h26 l16 18 h-42 z"/>
-            <path class="c" fill="none" d="M108 76 v22 M90 84 h8 M124 84 h8"/>
-            <circle class="c br" cx="186" cy="88" r="4"/>
-            <rect x="17" y="83" width="6" height="9" rx="1" fill="#B42318"/>
-            <rect class="c es" x="12" y="100" width="186" height="8" rx="4"/>
-            <circle class="c es" cx="52" cy="110" r="15"/><circle class="br" cx="52" cy="110" r="5"/>
-            <circle class="c es" cx="158" cy="110" r="15"/><circle class="br" cx="158" cy="110" r="5"/>
-          </svg></div>
-          <h3>Carro e utilitário</h3><p>Pastilha, amortecedor, kit de embreagem, correia dentada, filtros</p>
+      <div class="titulo"><h2>Da lista da obra à lista da escola</h2><p>Se o cliente manda uma lista e o preço está na sua tabela, o FastQuote monta o orçamento. Cada ramo pede de um jeito, e ele acha o produto pelo código ou pelo nome.</p></div>
+      <div class="ramos cartum">
+        <div class="ramo">
+          <div class="palco"><svg viewBox="0 10 200 122" role="img" aria-label="Betoneira e pilha de tijolos"><ellipse class="sb" cx="100" cy="128" rx="88" ry="4"/>
+<path class="c" fill="none" style="stroke-width:7" d="M40 123 L68 72 L100 123"/>
+<rect class="c es" x="20" y="66" width="24" height="22" rx="4"/>
+<g transform="rotate(-24 70 58)">
+<path class="c am" d="M40 34 q-14 24 0 48 l36 9 l40 -19 v-28 l-40 -19 z"/>
+<rect class="c es" x="71" y="22" width="10" height="72" rx="3"/>
+<rect class="c ac" x="112" y="38" width="9" height="40" rx="3"/>
+<path class="c" fill="none" d="M50 44 q-5 14 0 28"/>
+</g>
+<circle class="c es" cx="40" cy="111" r="15"/><circle class="br" cx="40" cy="111" r="5"/>
+<path class="c pa" d="M130 110 h29 v16 h-29 z M159 110 h29 v16 h-29 z M144 94 h30 v16 h-30 z M130 94 h14 v16 h-14 z M174 94 h14 v16 h-14 z M144 78 h30 v16 h-30 z"/></svg></div>
+          <h3>Material de construção</h3><p>O cliente escreve “cano de 50” e ele acha o tubo no seu cadastro</p>
         </div>
-        <div class="maq">
-          <div class="palco"><svg viewBox="0 10 200 122" role="img" aria-label="Moto">
-            <ellipse class="sb" cx="102" cy="128" rx="78" ry="4"/>
-            <circle class="c es" cx="48" cy="106" r="20"/><circle class="c br" cx="48" cy="106" r="7"/>
-            <circle class="c es" cx="156" cy="106" r="20"/><circle class="c br" cx="156" cy="106" r="7"/>
-            <path d="M48 106 L94 96" fill="none" stroke="#15202B" stroke-width="7" stroke-linecap="round"/>
-            <path d="M156 106 L134 52" fill="none" stroke="#15202B" stroke-width="10" stroke-linecap="round"/>
-            <path d="M156 106 L134 52" fill="none" stroke="#9AA8B5" stroke-width="4" stroke-linecap="round"/>
-            <rect class="c ac" x="62" y="100" width="40" height="8" rx="4"/>
-            <rect class="c ac" x="82" y="78" width="34" height="24" rx="4"/>
-            <path class="c es" d="M46 76 q0-8 8-8 h30 v10 H46 z"/>
-            <path class="c am" d="M30 82 q2-12 18-14 h4 v10 h-8 q-6 0 -9 5 z"/>
-            <path class="c am" d="M80 70 q0-12 14-12 h20 q12 0 14 12 l2 10 H80 z"/>
-            <path d="M126 50 l16 -7" fill="none" stroke="#15202B" stroke-width="5" stroke-linecap="round"/>
-            <circle class="c br" cx="146" cy="62" r="6"/>
-          </svg></div>
-          <h3>Moto</h3><p>Kit relação, pastilha, cabos, filtro de ar, lâmpadas</p>
+        <div class="ramo">
+          <div class="palco"><svg viewBox="0 10 200 122" role="img" aria-label="Bobina de cabo ligada numa lâmpada acesa"><ellipse class="sb" cx="100" cy="128" rx="86" ry="4"/>
+<path fill="none" stroke="#15202B" stroke-width="9" stroke-linecap="round" d="M92 116 q26 12 44 4 q22 -8 22 -22"/>
+<path fill="none" stroke="#F5B700" stroke-width="3" stroke-linecap="round" d="M92 116 q26 12 44 4 q22 -8 22 -22"/>
+<rect class="c am" x="36" y="46" width="56" height="66" rx="3"/>
+<path class="c" fill="none" style="stroke-width:2.5" d="M47 48 v62 M58 48 v62 M69 48 v62 M80 48 v62"/>
+<rect class="c pa" x="22" y="32" width="15" height="94" rx="5"/>
+<rect class="c pa" x="91" y="32" width="15" height="94" rx="5"/>
+<path class="c am" d="M149 78 q0 -8 -7 -14 a22 22 0 1 1 32 0 q-7 6 -7 14 z"/>
+<path class="c" fill="none" style="stroke-width:2.5" d="M151 56 l4 6 l3 -5 l3 5 l4 -6"/>
+<rect class="c ac" x="149" y="77" width="18" height="12" rx="2"/>
+<rect class="c es" x="152" y="89" width="12" height="9" rx="2"/>
+<path class="c" fill="none" d="M126 48 h-7 M190 48 h7 M133 24 l-5 -5 M183 24 l5 -5"/></svg></div>
+          <h3>Material elétrico</h3><p>Código do fabricante e item só pelo nome, na mesma lista</p>
         </div>
-        <div class="maq" id="maq-empilhadeira">
-          <div class="palco"><svg viewBox="0 10 200 122" role="img" aria-label="Empilhadeira levando uma caixa">
-            <ellipse class="sb" cx="104" cy="128" rx="84" ry="4"/>
-            <rect class="c ac" x="138" y="14" width="12" height="108" rx="3"/>
-            <path class="c" fill="none" d="M62 74 L66 26 H128 L134 74"/>
-            <rect class="c es" x="58" y="18" width="78" height="9" rx="4"/>
-            <path class="c es" d="M74 74 V52 q0-6 6-6 h4 q4 0 4 6 V66 h10 V74 z"/>
-            <path class="c" d="M116 74 L108 55"/>
-            <ellipse class="c es" cx="107" cy="53" rx="8" ry="3"/>
-            <path class="c am" d="M30 76 q0-10 10-10 h22 v8 h76 v34 q0 8-8 8 H38 q-8 0-8-8 z"/>
-            <path class="c" fill="none" d="M42 86 h14"/>
-            <rect class="c es" x="150" y="70" width="8" height="50" rx="2"/>
-            <rect class="c es" x="158" y="114" width="34" height="6" rx="1"/>
-            <rect class="c pa" x="158" y="106" width="34" height="8"/>
-            <rect class="c pa" x="162" y="78" width="28" height="28" rx="2"/>
-            <path class="c" fill="none" d="M176 78 v10"/>
-            <circle class="c es" cx="118" cy="112" r="15"/><circle class="br" cx="118" cy="112" r="5"/>
-            <circle class="c es" cx="54" cy="114" r="12"/><circle class="br" cx="54" cy="114" r="4"/>
-          </svg></div>
-          <h3>Empilhadeira</h3><p>Rolo de torre, corrente de elevação, garfo, filtro hidráulico</p>
+        <div class="ramo">
+          <div class="palco"><svg viewBox="0 10 200 122" role="img" aria-label="Carro de passeio"><ellipse class="sb" cx="104" cy="128" rx="88" ry="4"/>
+<path class="c am" d="M16 106 V90 q0-10 10-12 l30-6 l22-24 q4-4 10-4 h48 q6 0 10 4 l24 26 l14 2 q10 2 10 12 V106 z"/>
+<path class="c vd" d="M66 72 L82 54 h22 v18 z"/>
+<path class="c vd" d="M112 54 h26 l16 18 h-42 z"/>
+<path class="c" fill="none" d="M108 76 v22 M90 84 h8 M124 84 h8"/>
+<circle class="c br" cx="186" cy="88" r="4"/>
+<rect x="17" y="83" width="6" height="9" rx="1" fill="#B42318"/>
+<rect class="c es" x="12" y="100" width="186" height="8" rx="4"/>
+<circle class="c es" cx="52" cy="110" r="15"/><circle class="br" cx="52" cy="110" r="5"/>
+<circle class="c es" cx="158" cy="110" r="15"/><circle class="br" cx="158" cy="110" r="5"/></svg></div>
+          <h3>Autopeças e máquinas</h3><p>Áudio da oficina, código original, foto da etiqueta</p>
         </div>
-        <div class="maq">
-          <div class="palco"><svg viewBox="0 10 200 122" role="img" aria-label="Caminhão de entrega de peças">
-            <ellipse class="sb" cx="100" cy="128" rx="88" ry="4"/>
-            <rect class="c br" x="12" y="28" width="110" height="76" rx="6"/>
-            <rect class="c am" x="12" y="76" width="110" height="12"/>
-            <text x="67" y="62" text-anchor="middle" style="font:700 24px 'Barlow Condensed',sans-serif;fill:var(--tinta)">PEÇAS</text>
-            <path class="c am" d="M122 104 V48 q0-6 6-6 h26 q6 0 9 5 l14 26 q3 5 3 10 v21 z"/>
-            <path class="c vd" d="M132 52 h20 l12 22 h-32 z"/>
-            <path class="c" fill="none" d="M136 84 h8"/>
-            <rect class="c es" x="12" y="102" width="174" height="8" rx="3"/>
-            <circle class="c br" cx="172" cy="92" r="4"/>
-            <circle class="c es" cx="44" cy="112" r="15"/><circle class="br" cx="44" cy="112" r="5"/>
-            <circle class="c es" cx="150" cy="112" r="15"/><circle class="br" cx="150" cy="112" r="5"/>
-          </svg></div>
-          <h3>Caminhão e ônibus</h3><p>Filtros, pastilha e lona de freio, embreagem, correia</p>
+        <div class="ramo">
+          <div class="palco"><svg viewBox="0 10 200 122" role="img" aria-label="Parafusadeira e uma porca"><ellipse class="sb" cx="100" cy="128" rx="84" ry="4"/>
+<rect class="c ac" x="136" y="45" width="46" height="8" rx="2"/>
+<path class="c" fill="none" style="stroke-width:2.5" d="M150 46 l5 6 M161 46 l5 6 M172 46 l5 6"/>
+<path class="c es" d="M118 34 l22 7 v16 l-22 7 z"/>
+<path class="c es" d="M56 64 h34 l-8 44 H46 z"/>
+<path class="c ac" d="M90 66 q12 6 3 22 h-8 z"/>
+<path class="c am" d="M32 44 q0-14 14-14 h66 q7 0 7 7 v24 q0 7-7 7 H46 q-14 0-14-14 z"/>
+<path class="c" fill="none" d="M46 42 v14 M56 42 v14 M66 42 v14"/>
+<rect class="c br" x="80" y="42" width="24" height="14" rx="2"/>
+<rect class="c am" x="34" y="104" width="58" height="22" rx="5"/>
+<path class="c" fill="none" d="M46 115 h20"/>
+<path class="c ac" d="M136 108 l9 -17 h20 l9 17 l-9 18 h-20 z"/>
+<circle class="c br" cx="155" cy="108" r="8"/></svg></div>
+          <h3>Ferramentas e indústria</h3><p>A planilha do comprador, com código, marca e quantidade</p>
         </div>
-        <div class="maq">
-          <div class="palco"><svg viewBox="0 10 200 122" role="img" aria-label="Minicarregadeira com a caçamba abaixada">
-            <ellipse class="sb" cx="104" cy="128" rx="82" ry="4"/>
-            <rect class="c am" x="42" y="40" width="20" height="42" rx="4"/>
-            <rect class="c vd" x="62" y="30" width="50" height="48" rx="4"/>
-            <path fill="none" stroke="#15202B" stroke-width="2" d="M79 32 v44 M95 32 v44"/>
-            <rect class="c es" x="58" y="22" width="58" height="10" rx="4"/>
-            <path class="c am" d="M46 82 q0-8 8-8 h66 q8 0 10 8 l4 26 H42 z"/>
-            <path d="M52 48 L116 48 Q138 50 146 86" fill="none" stroke="#15202B" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M52 48 L116 48 Q138 50 146 86" fill="none" stroke="#F5B700" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle class="c es" cx="52" cy="48" r="5"/>
-            <path class="c ac" d="M140 78 h14 q4 0 6 4 l16 26 H138 z"/>
-            <path class="c" fill="none" d="M146 108 v-4 M156 108 v-4 M166 108 v-4"/>
-            <circle class="c es" cx="70" cy="112" r="14"/><circle class="br" cx="70" cy="112" r="5"/>
-            <circle class="c es" cx="114" cy="112" r="14"/><circle class="br" cx="114" cy="112" r="5"/>
-          </svg></div>
-          <h3>Máquinas de obra</h3><p>Dente de caçamba, pino e bucha, kit de vedação, filtro</p>
+        <div class="ramo">
+          <div class="palco"><svg viewBox="0 10 200 122" role="img" aria-label="Capacete de segurança sobre uma caixa e um borrifador"><ellipse class="sb" cx="100" cy="128" rx="86" ry="4"/>
+<rect class="c pa" x="16" y="88" width="98" height="38" rx="3"/>
+<path class="c" fill="none" d="M65 90 v14 M26 116 h16"/>
+<path class="c am" d="M28 80 q0-42 34-42 q34 0 34 42 z"/>
+<path class="c am" d="M40 48 q22 -26 44 0 l-7 5 q-15 -15 -30 0 z"/>
+<path class="c" fill="none" d="M44 62 q-3 8 -3 14 M80 62 q3 8 3 14"/>
+<path class="c am" d="M26 78 h72 q18 2 20 10 H26 q-6 0 -6 -5 t6 -5 z"/>
+<path class="c" fill="none" d="M150 66 q-6 8 -12 9"/>
+<path class="c es" d="M152 60 h16 v14 h-16 z"/>
+<path class="c am" d="M142 44 h30 q8 0 8 8 v9 h-32 l-6 -6 z"/>
+<rect class="c es" x="133" y="45" width="10" height="9" rx="2"/>
+<path class="c vd" d="M150 73 h20 q14 6 14 20 v26 q0 7 -7 7 h-34 q-7 0 -7 -7 v-26 q0 -14 14 -20 z"/>
+<rect class="c br" x="143" y="92" width="34" height="20" rx="2"/>
+<path class="c" fill="none" d="M151 102 h18"/></svg></div>
+          <h3>Limpeza e EPI</h3><p>A lista de compras de outra empresa, em PDF ou por texto</p>
         </div>
-        <div class="maq">
-          <div class="palco"><svg viewBox="0 10 200 122" role="img" aria-label="Trator agrícola">
-            <ellipse class="sb" cx="104" cy="128" rx="84" ry="4"/>
-            <rect class="c es" x="124" y="38" width="7" height="26" rx="2"/>
-            <path class="c vd" d="M56 76 L60 30 H104 L108 76 z"/>
-            <rect class="c es" x="52" y="22" width="60" height="10" rx="4"/>
-            <path class="c" fill="none" d="M83 32 v44"/>
-            <path class="c am" d="M50 76 h56 V62 h62 q12 0 12 12 v30 H50 z"/>
-            <path class="c" fill="none" d="M170 72 v24"/>
-            <circle class="c es" cx="64" cy="96" r="30"/><circle class="c br" cx="64" cy="96" r="10"/>
-            <path class="c am" d="M28 96 A36 36 0 0 1 100 96 h-6 A30 30 0 0 0 34 96 z"/>
-            <circle class="c es" cx="156" cy="112" r="14"/><circle class="br" cx="156" cy="112" r="5"/>
-          </svg></div>
-          <h3>Trator e agrícola</h3><p>Navalha, rolamento, retentor, filtro de combustível</p>
+        <div class="ramo">
+          <div class="palco"><svg viewBox="0 10 200 122" role="img" aria-label="Mochila, caderno e lápis"><ellipse class="sb" cx="100" cy="128" rx="84" ry="4"/>
+<path class="c" fill="none" style="stroke-width:6" d="M58 34 q0-14 18-14 q18 0 18 14"/>
+<path class="c am" d="M32 72 q0-42 44-42 q44 0 44 42 v44 q0 10-10 10 H42 q-10 0-10-10 z"/>
+<path class="c" fill="none" d="M44 68 q32 -16 64 0"/>
+<rect class="c es" x="46" y="80" width="60" height="38" rx="6"/>
+<path fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" d="M56 92 h40"/>
+<rect class="c vd" x="140" y="62" width="46" height="64" rx="3"/>
+<path class="c" fill="none" d="M145 72 h-9 M145 83 h-9 M145 94 h-9 M145 105 h-9 M145 116 h-9"/>
+<rect class="c br" x="152" y="74" width="26" height="14" rx="2"/>
+<g transform="rotate(18 160 100)"><path class="c am" d="M154 68 h13 v42 l-6.500 14 l-6.500 -14 z"/><path class="c br" d="M154 110 h13 l-6.500 14 z"/><rect class="c ac" x="154" y="62" width="13" height="8" rx="2"/></g></svg></div>
+          <h3>Papelaria e escritório</h3><p>A foto da lista da escola ou o pedido do escritório</p>
+        </div>
+        <div class="ramo">
+          <div class="palco"><svg viewBox="0 10 200 122" role="img" aria-label="Caixote com frutas e uma caixa de leite"><ellipse class="sb" cx="100" cy="128" rx="86" ry="4"/>
+<circle class="c" cx="48" cy="66" r="17" fill="#B42318"/>
+<path class="c" style="stroke-width:2" fill="#1E7A46" d="M40 51 q8 5 8 -5 q2 9 10 5 q-5 8 -10 6 q-6 2 -8 -6 z"/>
+<circle class="c" cx="80" cy="60" r="18" fill="#B42318"/>
+<path class="c" style="stroke-width:2" fill="#1E7A46" d="M72 44 q8 5 8 -6 q2 10 10 6 q-5 8 -10 6 q-6 2 -8 -6 z"/>
+<path class="c am" d="M92 74 q22 -4 26 -32 l8 -2 q8 36 -22 46 z"/>
+<rect class="c pa" x="22" y="76" width="106" height="15" rx="2"/>
+<rect class="c pa" x="22" y="93" width="106" height="15" rx="2"/>
+<rect class="c pa" x="22" y="110" width="106" height="15" rx="2"/>
+<path class="c pa" d="M30 74 h11 v52 h-11 z M109 74 h11 v52 h-11 z"/>
+<path class="c br" d="M144 66 l8 -18 h24 l8 18 v60 h-40 z"/>
+<rect class="c br" x="150" y="38" width="28" height="10" rx="2"/>
+<path class="c" fill="none" d="M144 66 h40"/>
+<rect class="c vd" x="144" y="80" width="40" height="26"/>
+<path class="c am" d="M156 93 q8 -14 16 0 q-8 10 -16 0 z"/></svg></div>
+          <h3>Alimentos</h3><p>O pedido do restaurante, por áudio ou por texto</p>
+        </div>
+        <div class="ramo">
+          <div class="palco"><svg viewBox="0 10 200 122" role="img" aria-label="Notebook e câmera de segurança"><ellipse class="sb" cx="100" cy="128" rx="88" ry="4"/>
+<rect class="c es" x="28" y="42" width="98" height="72" rx="6"/>
+<rect class="c vd" x="37" y="51" width="80" height="54" rx="2"/>
+<path class="c" fill="none" d="M48 64 h34 M48 76 h48 M48 88 h24"/>
+<path class="c ac" d="M16 114 h122 l5 7 q0 5 -5 5 H16 q-5 0 -5 -5 z"/>
+<path class="c" fill="none" d="M66 114 h22"/>
+<path class="c ac" d="M168 44 h9 v82 h-9 z"/>
+<g transform="rotate(-14 160 40)">
+<rect class="c am" x="140" y="26" width="50" height="26" rx="6"/>
+<rect class="c es" x="130" y="29" width="13" height="20" rx="4"/>
+<circle cx="180" cy="39" r="3.500" fill="#B42318"/>
+</g></svg></div>
+          <h3>Informática e segurança</h3><p>A lista de equipamentos, com modelo e quantidade</p>
         </div>
       </div>
-      <p class="nota">E qualquer outra linha: se a peça está no seu cadastro, entra no orçamento.</p>
+      <div class="serve">
+        <div><h3>Seu ramo não está aqui?</h3><p>Três vezes “sim” e o FastQuote serve para você.</p></div>
+        <ul>
+          <li>O cliente manda uma lista de itens?</li>
+          <li>O preço está num sistema ou numa planilha?</li>
+          <li>Alguém passa horas digitando orçamento?</li>
+        </ul>
+      </div>
     </div>
   </section>
 
   <section class="bloco caderno-sec" id="dificil">
     <div class="wrap">
-      <div class="titulo"><h2>Até foto de caderno vira orçamento</h2><p>Letra corrida, abreviação, rasura, três peças na mesma linha. O sistema separa item por item e marca o que não deu para entender, em vez de chutar.</p></div>
+      <div class="titulo"><h2>Até foto de caderno vira orçamento</h2><p>Letra corrida, abreviação, rasura, três itens na mesma linha. O sistema separa um por um e marca o que não deu para entender, em vez de chutar.</p></div>
       <div class="prova">
         <div class="foto">
           <div class="foto-img" role="img" aria-label="Foto de uma folha de caderno com sete linhas de pedido escritas à mão">
             <div class="papel">
-              <div class="cab">Auto Center do Zé 26/11</div>
-              <div class="l"><i>1</i>1 jg pastilha diant. Gol G5</div>
-              <div class="l"><i>2</i>1 jg amortecedor tras.</div>
-              <div class="l"><i>3</i><s>3</s> 4 vela ignição</div>
-              <div class="l"><i>4</i>correia dentada + tensor</div>
-              <div class="l"><i>5</i>óleo 5w30 4 lt</div>
-              <div class="l"><i>6</i>filtro ar / óleo / comb.</div>
-              <div class="l"><i>7</i><span class="rabisco">corr. altern</span> ??</div>
+              <div class="cab">Obra do Zé 22/12</div>
+              <div class="l"><i>1</i>10 sc cimento</div>
+              <div class="l"><i>2</i>2 m³ areia média</div>
+              <div class="l"><i>3</i><s>3</s> 4 ferro 3/8</div>
+              <div class="l"><i>4</i>2 cano esg. 50 + 4 joelho</div>
+              <div class="l"><i>5</i>tinta acríl. fosca br. 18 lt</div>
+              <div class="l"><i>6</i>6 tomada / 4 interr. / 2 disj. 20</div>
+              <div class="l"><i>7</i><span class="rabisco">torn. jardm</span> ??</div>
             </div>
           </div>
           <small>Foto recebida no WhatsApp 07:52</small>
@@ -419,38 +507,38 @@
         <div>
           <div class="seta">7 linhas no caderno viraram 10 itens, 1 para conferir</div>
           <table class="orc">
-            <thead><tr><th class="hide-sm">Linha</th><th>Código</th><th>Peça</th><th>Qtd</th><th style="text-align:right">Total</th></tr></thead>
+            <thead><tr><th>Linha</th><th class="hide-sm">Código</th><th>Item</th><th>Qtd</th><th class="num">Total</th></tr></thead>
             <tbody>
-              <tr><td class="lin hide-sm">1</td><td class="cod">PST-2210</td><td>Jogo de pastilha dianteira, Gol G5</td><td>1</td><td class="num">129,90</td></tr>
-              <tr><td class="lin hide-sm">2</td><td class="cod">AMT-0412</td><td>Amortecedor traseiro<span class="lido">1 jogo = 2 unidades</span></td><td>2</td><td class="num">398,00</td></tr>
-              <tr><td class="lin hide-sm">3</td><td class="cod">VEL-2201</td><td>Vela de ignição<span class="lido">rasura: vale o 4</span></td><td>4</td><td class="num">87,60</td></tr>
-              <tr><td class="lin hide-sm">4</td><td class="cod">COR-0981</td><td>Correia dentada</td><td>1</td><td class="num">89,50</td></tr>
-              <tr><td class="lin hide-sm">4</td><td class="cod">TEN-0981</td><td>Tensor da correia<span class="lido">2 peças na mesma linha</span></td><td>1</td><td class="num">142,00</td></tr>
-              <tr><td class="lin hide-sm">5</td><td class="cod">OLE-5301</td><td>Óleo 5W30 sintético (litro)</td><td>4</td><td class="num">151,60</td></tr>
-              <tr><td class="lin hide-sm">6</td><td class="cod">FLT-1101</td><td>Filtro de ar<span class="lido">3 filtros na mesma linha</span></td><td>1</td><td class="num">38,90</td></tr>
-              <tr><td class="lin hide-sm">6</td><td class="cod">FLT-1102</td><td>Filtro de óleo</td><td>1</td><td class="num">27,50</td></tr>
-              <tr><td class="lin hide-sm">6</td><td class="cod">FLT-1103</td><td>Filtro de combustível</td><td>1</td><td class="num">34,90</td></tr>
-              <tr><td class="lin hide-sm">7</td><td class="cod">—</td><td>Correia do alternador?<span class="lido ver">letra ilegível: confirme com o cliente</span></td><td>—</td><td class="num">—</td></tr>
+              <tr><td class="lin">1</td><td class="cod hide-sm">1042</td><td>Cimento, saco 50 kg</td><td>10</td><td class="num">389,00</td></tr>
+              <tr><td class="lin">2</td><td class="cod hide-sm">2210</td><td>Areia média (m³)</td><td>2</td><td class="num">340,00</td></tr>
+              <tr><td class="lin">3</td><td class="cod hide-sm">3087</td><td>Vergalhão 3/8, barra 12 m<span class="lido">rasura: vale o 4</span></td><td>4</td><td class="num">231,60</td></tr>
+              <tr><td class="lin">4</td><td class="cod hide-sm">4150</td><td>Tubo de esgoto 50 mm, 6 m</td><td>2</td><td class="num">113,80</td></tr>
+              <tr><td class="lin">4</td><td class="cod hide-sm">4162</td><td>Joelho de esgoto 50 mm<span class="lido">2 itens na mesma linha</span></td><td>4</td><td class="num">19,60</td></tr>
+              <tr><td class="lin">5</td><td class="cod hide-sm">6031</td><td>Tinta acrílica fosca branca 18 L<span class="lido">br. = branca</span></td><td>1</td><td class="num">329,00</td></tr>
+              <tr><td class="lin">6</td><td class="cod hide-sm">7020</td><td>Tomada 10A<span class="lido">3 itens na mesma linha</span></td><td>6</td><td class="num">77,40</td></tr>
+              <tr><td class="lin">6</td><td class="cod hide-sm">7031</td><td>Interruptor simples</td><td>4</td><td class="num">43,60</td></tr>
+              <tr><td class="lin">6</td><td class="cod hide-sm">7120</td><td>Disjuntor 20A</td><td>2</td><td class="num">31,80</td></tr>
+              <tr><td class="lin">7</td><td class="cod hide-sm">—</td><td>Torneira de jardim?<span class="lido ver">letra ilegível: confirme com o cliente</span></td><td>—</td><td class="num">—</td></tr>
             </tbody>
-            <tfoot><tr><td class="hide-sm"></td><td colspan="3"></td><td class="num">R$ 1.099,90</td></tr></tfoot>
+            <tfoot><tr><td class="hide-sm"></td><td class="num" colspan="4">Total R$ 1.575,80</td></tr></tfoot>
           </table>
         </div>
       </div>
       <div class="dificeis">
-        <div><h3>Print cortado</h3><p>Lê o que aparece e avisa quando o pedido parece continuar fora do print.</p></div>
-        <div><h3>Áudio com barulho</h3><p>Transcreve o áudio da oficina, separa as peças e deixa o resto da conversa de fora.</p></div>
-        <div><h3>Foto da peça velha</h3><p>Lê o código gravado na peça, quando dá para ver, e procura no seu cadastro.</p></div>
-        <div><h3>Planilha do cliente</h3><p>Ignora o código interno do cliente e usa a descrição e o código do fabricante.</p></div>
+        <div><h3>Outro nome</h3><p>O cliente escreve “durex” e a loja cadastrou “fita adesiva”. O sistema procura pelos dois.</p></div>
+        <div><h3>Outra medida</h3><p>Pediu em metro e você vende em rolo? Ele pergunta antes de pôr o preço.</p></div>
+        <div><h3>Áudio do cliente</h3><p>Transcreve, separa os itens e avisa quais números falados vale conferir.</p></div>
+        <div><h3>Planilha do cliente</h3><p>Ignora o código interno dele e usa a descrição e o código do produto.</p></div>
       </div>
     </div>
   </section>
 
   <section class="bloco" id="como">
     <div class="wrap">
-      <div class="titulo"><h2>Três passos, nenhum sistema novo para aprender</h2><p>O vendedor continua no WhatsApp. O FastQuote faz a parte chata: achar código, conferir estoque e montar a planilha.</p></div>
+      <div class="titulo"><h2>Três passos, nenhum sistema novo para aprender</h2><p>O vendedor continua no WhatsApp com o cliente. O FastQuote faz a parte chata: achar cada item, conferir o estoque e montar a planilha.</p></div>
       <div class="passos">
-        <div class="passo"><div class="n">1</div><h3>Encaminhe o pedido</h3><p>Do WhatsApp, toque em Compartilhar e escolha FastQuote. Vale foto, áudio, PDF ou texto.</p></div>
-        <div class="passo"><div class="n">2</div><h3>O sistema confere</h3><p>Identifica cada peça, procura no seu cadastro e marca o que está confirmado, o que falta e o que precisa de conferência.</p></div>
+        <div class="passo"><div class="n">1</div><h3>Mande o pedido</h3><p>Escolha a foto, o áudio ou o PDF que o cliente enviou, ou cole o texto. No celular ou no computador.</p></div>
+        <div class="passo"><div class="n">2</div><h3>O sistema acha os itens</h3><p>Procura pelo código ou pelo nome. Na dúvida, pergunta ao vendedor: “esgoto ou água fria?”</p></div>
         <div class="passo"><div class="n">3</div><h3>Baixe e envie</h3><p>A planilha sai no modelo da sua empresa, com preço e estoque. O vendedor confere e manda para o cliente.</p></div>
       </div>
     </div>
@@ -459,9 +547,9 @@
   <section class="bloco" style="padding-top:0">
     <div class="wrap">
       <div class="recursos">
-        <div class="recurso"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="7" y="5" width="26" height="30" rx="2"/><path d="M12 13h16M12 19h16M12 25h9"/><path d="M24 27l3 3 6-7"/></svg><div><h3>Nada de peça inventada</h3><p>Código só entra se estiver no seu cadastro ou numa fonte do fabricante. O resto vem marcado para conferir, com o motivo.</p></div></div>
+        <div class="recurso"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="7" y="5" width="26" height="30" rx="2"/><path d="M12 13h16M12 19h16M12 25h9"/><path d="M24 27l3 3 6-7"/></svg><div><h3>Nada de preço inventado</h3><p>O preço sai sempre da sua tabela. Na dúvida, fica em branco e o vendedor escolhe entre as opções.</p></div></div>
         <div class="recurso"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 30V12l14-7 14 7v18"/><path d="M6 30h28M13 30V18h14v12"/></svg><div><h3>Estoque e preço da sua empresa</h3><p>O gerente envia o relatório do sistema que vocês já usam. Sem integração complicada.</p></div></div>
-        <div class="recurso"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="12" y="4" width="16" height="22" rx="8"/><path d="M8 20a12 12 0 0 0 24 0M20 32v5"/></svg><div><h3>Entende áudio</h3><p>O cliente mandou áudio? Encaminhe do jeito que veio. O sistema transcreve e monta o orçamento.</p></div></div>
+        <div class="recurso"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M34 20a14 14 0 1 1-4.500-10.300"/><path d="M31 3v7.500h-7.500"/><path d="M14 20.500l4.500 4.500 8-9.500"/></svg><div><h3>Lembra do que o vendedor escolheu</h3><p>No próximo pedido igual, a escolha dele já vem em primeiro. O sistema aprende os apelidos da sua loja.</p></div></div>
         <div class="recurso"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="8" y="17" width="24" height="18" rx="2"/><path d="M13 17v-5a7 7 0 0 1 14 0v5"/><circle cx="20" cy="26" r="2.5"/></svg><div><h3>Seus preços ficam com você</h3><p>Login individual por vendedor, conexão segura e dados separados de cada empresa.</p></div></div>
       </div>
     </div>
@@ -469,40 +557,33 @@
 
   <section class="bloco" id="sistema" style="background:var(--branco);border-top:1px solid var(--linha);border-bottom:1px solid var(--linha)">
     <div class="wrap">
-      <div class="titulo"><h2>Por dentro do sistema</h2><p>O vendedor vê o orçamento antes de baixar, com o que precisa de atenção separado ao lado. O gerente acompanha tudo pelo histórico.</p></div>
-      <div class="tela">
-        <div class="topo"><i></i><i></i><i></i><span style="margin-left:8px">app.fastquote.com.br</span></div>
+      <div class="titulo"><h2>Por dentro do sistema</h2><p>O vendedor vê o orçamento inteiro antes de baixar. O que precisa de resposta fica separado, e o total muda a cada toque.</p></div>
+      <div class="tela" role="img" aria-label="Tela do sistema: a tabela com o pedido inteiro, o total e o botão Baixar planilha; ao lado, a pergunta do item em dúvida, com as opções para tocar">
+        <div class="topo"><i></i><i></i><i></i><span style="margin-left:8px">fastquote.com.br/entrar</span></div>
         <div class="corpo">
-          <div class="lado">
-            <a class="novo" href="#">+ Novo orçamento</a>
-            <p>Hoje</p>
-            <a class="h ativo" href="#">Atego 2426 · revisão<small>Transportes Silva · 09:42</small></a>
-            <a class="h" href="#">Volvo FH 540 · freio<small>Rodolog · 08:15</small></a>
-            <p style="margin-top:14px">Ontem</p>
-            <a class="h" href="#">Scania R450 · embreagem<small>JM Cargas</small></a>
-            <a class="h" href="#">MF 4275 · filtros<small>Fazenda Boa Vista</small></a>
-          </div>
           <div class="meio">
-            <h3>Atego 2426 · revisão</h3>
-            <div class="sub">Pedido por WhatsApp · 10 itens · vendedor João</div>
+            <h3>Pedido com 5 itens</h3>
             <table class="orc">
-              <thead><tr><th>Código</th><th>Peça</th><th class="hide-sm">Qtd</th><th style="text-align:right">Total</th><th>Situação</th></tr></thead>
+              <thead><tr><th class="hide-sm">Código</th><th>Item</th><th>Qtd</th><th class="num">Total</th><th>Situação</th></tr></thead>
               <tbody>
-                <tr><td class="cod">TRK-0101</td><td>Filtro de óleo motor</td><td class="hide-sm">1</td><td class="num">89,90</td><td><span class="chip ok">10 em estoque</span></td></tr>
-                <tr><td class="cod">TRK-0104</td><td>Filtro de ar primário</td><td class="hide-sm">1</td><td class="num">268,00</td><td><span class="chip ok">3 em estoque</span></td></tr>
-                <tr><td class="cod">TRK-0105</td><td>Filtro de ar secundário</td><td class="hide-sm">1</td><td class="num">142,00</td><td><span class="chip zero">sem estoque</span></td></tr>
-                <tr><td class="cod">TRK-0107</td><td>Óleo 15W40 (litro)</td><td class="hide-sm">22</td><td class="num">723,80</td><td><span class="chip ok">120 em estoque</span></td></tr>
-                <tr><td class="cod">—</td><td>Fluido de freio DOT 4</td><td class="hide-sm">2</td><td class="num">—</td><td><span class="chip ver">conferir</span></td></tr>
+                <tr><td class="cod hide-sm">5501</td><td>Luva nitrílica M (caixa 100)</td><td>5</td><td class="num">249,50</td><td><span class="chip ok">38 em estoque</span></td></tr>
+                <tr><td class="cod hide-sm">5120</td><td>Capacete branco com carneira</td><td>10</td><td class="num">329,00</td><td><span class="chip ok">24 em estoque</span></td></tr>
+                <tr><td class="cod hide-sm">3302</td><td>Papel toalha (pacote 1.000)</td><td>20</td><td class="num">378,00</td><td><span class="chip ok">150 em estoque</span></td></tr>
+                <tr><td class="cod hide-sm">3410</td><td>Saco de lixo 100 L (pacote 100)</td><td>4</td><td class="num">191,60</td><td><span class="chip zero">só 2 em estoque</span></td></tr>
+                <tr><td class="cod hide-sm">—</td><td>Detergente 5 L</td><td>6</td><td class="num">—</td><td><span class="chip ver">conferir</span></td></tr>
               </tbody>
-              <tfoot><tr><td colspan="2"></td><td class="hide-sm"></td><td class="num">R$ 2.039,20</td><td></td></tr></tfoot>
             </table>
+            <div class="soma"><span>Total</span><span>R$ 1.148,10</span></div>
+            <div class="falta">1 item sem preço na planilha.</div>
+            <span class="bt bt-cheio">Baixar planilha</span>
           </div>
           <div class="direita">
-            <h4>Precisa de atenção (2)</h4>
-            <div class="conf"><b>Fluido de freio DOT 4</b><span>Não está no cadastro. Escolha uma peça ou deixe fora.</span></div>
-            <div class="conf z"><b>Filtro de ar secundário</b><span>Sem estoque. Combine o prazo com o cliente ou troque a peça.</span></div>
-            <a class="bt bt-cheio" href="#">Baixar planilha</a>
-            <a class="bt bt-vazio" href="#">Enviar no WhatsApp</a>
+            <h4>Precisa de atenção (1)</h4>
+            <div class="conf"><b>Detergente 5 L</b><span>Neutro ou clorado?</span>
+              <div class="op"><div>Detergente neutro 5 L<small><b>R$ 24,90</b> · estoque 40 · cód. 3201</small><div class="lido">Escolhido da última vez</div></div></div>
+              <div class="op"><div>Detergente clorado 5 L<small><b>R$ 31,90</b> · estoque 18 · cód. 3204</small></div></div>
+              <div class="op"><div>Deixar sem preço</div></div>
+            </div>
           </div>
         </div>
       </div>
@@ -511,25 +592,28 @@
 
   <section class="bloco" id="planos">
     <div class="wrap">
-      <div class="titulo"><h2>Planos por tamanho de equipe</h2><p>Valores de exemplo para o layout. Implantação cobrada uma vez, com o modelo da sua planilha e o primeiro estoque configurados.</p></div>
+      <div class="titulo"><h2>Planos por tamanho de equipe</h2><p>Valores de exemplo para o layout. Implantação cobrada uma vez, com o modelo da sua planilha e a primeira tabela de preços configurados.</p></div>
       <div class="planos">
-        <div class="plano"><h3>Essencial</h3><div class="preco">R$ 490<small> /mês</small></div><span style="color:var(--aco)">Para começar com a equipe pequena</span><ul><li><b>Até 3</b> vendedores</li><li><b>300</b> orçamentos por mês</li><li>Busca no seu cadastro</li><li>Suporte por WhatsApp</li></ul><a class="bt bt-vazio" href="#contato" style="text-align:center">Falar com a gente</a></div>
-        <div class="plano destaque"><h3>Profissional</h3><div class="preco">R$ 890<small> /mês</small></div><span style="color:var(--aco)">O mais escolhido por distribuidoras</span><ul><li><b>Até 10</b> vendedores</li><li><b>1.000</b> orçamentos por mês</li><li>Busca no cadastro e nos seus catálogos</li><li>Histórico e relatório do gerente</li></ul><a class="bt bt-cheio" href="#contato" style="text-align:center">Pedir demonstração</a></div>
-        <div class="plano"><h3>Avançado</h3><div class="preco">Sob consulta</div><span style="color:var(--aco)">Para equipes grandes ou várias filiais</span><ul><li>Vendedores <b>ilimitados</b></li><li>Pesquisa de peça na internet</li><li>Mais de uma filial</li><li>Atendimento prioritário</li></ul><a class="bt bt-vazio" href="#contato" style="text-align:center">Falar com a gente</a></div>
+        <div class="plano"><h3>Essencial</h3><div class="preco">R$ 490<small> /mês</small></div><span style="color:var(--aco)">Para começar com a equipe pequena</span><ul><li><b>Até 3</b> vendedores</li><li><b>300</b> orçamentos por mês</li></ul><a class="bt bt-vazio" href="#contato">Falar com a gente</a></div>
+        <div class="plano destaque"><h3>Profissional</h3><div class="preco">R$ 890<small> /mês</small></div><span style="color:var(--aco)">Para quem faz orçamento o dia inteiro</span><ul><li><b>Até 10</b> vendedores</li><li><b>1.000</b> orçamentos por mês</li></ul><a class="bt bt-cheio" href="#contato">Pedir demonstração</a></div>
+        <div class="plano"><h3>Avançado</h3><div class="preco">Sob consulta</div><span style="color:var(--aco)">Para equipe grande</span><ul><li>Vendedores <b>ilimitados</b></li><li>Volume e atendimento <b>combinados</b> com você</li></ul><a class="bt bt-vazio" href="#contato">Falar com a gente</a></div>
       </div>
+      <p class="nota">Em todos os planos: busca pelo código e pelo nome, planilha no seu modelo, estoque atualizado por vocês e suporte por WhatsApp.</p>
     </div>
   </section>
 
   <section class="bloco" style="padding-top:0">
     <div class="wrap">
-      <div class="titulo"><h2>Perguntas de quem vende peça</h2><p></p></div>
+      <div class="titulo"><h2>Perguntas de quem faz orçamento todo dia</h2></div>
       <div class="faq">
         <div>
+          <details><summary>Serve para o meu ramo?</summary><p>Serve se o cliente manda uma lista e o preço está numa tabela. Se você cobra por medida, por diária ou por hora de serviço, fale com a gente antes: essa conta o sistema ainda não faz.</p></details>
           <details><summary>Preciso trocar meu sistema?</summary><p>Não. O FastQuote usa o relatório de estoque e preço que o seu sistema já exporta.</p></details>
-          <details><summary>E se ele errar a peça?</summary><p>Ele não chuta: o que não tem certeza vem marcado para conferir, e o vendedor sempre revisa antes de enviar.</p></details>
+          <details><summary>E se o cliente não mandar o código?</summary><p>O sistema procura pelo nome. Se só um produto serve, já traz o preço. Se mais de um serve, mostra as opções e o vendedor toca na certa.</p></details>
         </div>
         <div>
-          <details><summary>Funciona no celular?</summary><p>Sim. Abre no navegador do celular e recebe o pedido direto do WhatsApp, sem baixar arquivo.</p></details>
+          <details><summary>E se ele errar o produto?</summary><p>O vendedor revisa antes de enviar e troca o produto com um toque. Na dúvida, o sistema não chuta: deixa sem preço e marca para conferir.</p></details>
+          <details><summary>Funciona no celular?</summary><p>Sim. Abre no navegador do celular, sem instalar nada.</p></details>
           <details><summary>Quanto tempo leva para começar?</summary><p>Com o modelo da planilha e o relatório de estoque em mãos, a equipe começa a usar na mesma semana.</p></details>
         </div>
       </div>
@@ -538,32 +622,41 @@
 
   <section class="fim" id="contato">
     <div class="wrap">
-      <h2>Mande um pedido que chegou ontem. Devolvemos o orçamento pronto.</h2>
+      <h2>Mande um pedido de ontem e a sua tabela. Devolvemos o orçamento pronto.</h2>
       <a class="bt bt-cheio" href="#">Chamar no WhatsApp</a>
     </div>
   </section>
 </main>
-<footer><div class="wrap"><span>FastQuote · orçamento automático para distribuidoras de peças</span><span>contato@fastquote.com.br</span></div></footer>
+<footer><div class="wrap"><span>FastQuote: orçamento automático para quem vende por lista</span><span>contato@fastquote.com.br</span></div></footer>
 
 <script>
-  const itens = [
-    ["TRK-0101", "Filtro de óleo motor", 1, 89.9, "ok", "10"],
-    ["TRK-0102", "Filtro de combustível", 1, 74.5, "ok", "8"],
-    ["TRK-0103", "Filtro separador de água", 1, 112, "ok", "5"],
-    ["TRK-0105", "Filtro de ar secundário", 1, 142, "zero", "sem estoque"],
-    ["TRK-0107", "Óleo 15W40 (litro)", 22, 32.9, "ok", "120"],
-    ["—", "Fluido de freio DOT 4", 2, 0, "ver", "conferir"],
-  ];
-  const brl = v => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-  const corpo = document.getElementById("linhas"), tot = document.getElementById("total");
-  let soma = 0;
-  itens.forEach(([c, d, q, p, s, e], i) => {
-    const tr = document.createElement("tr");
-    tr.className = "linha-anim"; tr.style.animationDelay = (0.25 + i * 0.18) + "s";
-    tr.innerHTML = `<td class="cod">${c}</td><td>${d}</td><td class="hide-sm">${q}</td><td class="num">${p ? brl(q * p).replace("R$", "").trim() : "—"}</td><td><span class="chip ${s}">${e}</span></td>`;
-    corpo.append(tr); soma += q * p;
-  });
-  setTimeout(() => tot.textContent = brl(soma), 250 + itens.length * 180);
+  // produtos e preços inventados: [código, item, quantidade, preço, situação, texto da situação]
+  const exemplos = {
+    construcao: [["1042", "Cimento, saco 50 kg", 10, 38.9, "ok", "240"], ["2210", "Areia média (m³)", 2, 170, "ok", "35"], ["3087", "Vergalhão 3/8, barra 12 m", 6, 57.9, "ok", "88"],
+      ["4150", "Tubo de esgoto 50 mm, 6 m", 4, 56.9, "zero", "sem estoque"], ["—", "Tinta branca 18 L", 1, 0, "ver", "conferir"]],
+    eletrica: [["DJ-1020", "Disjuntor DIN 20A curva C", 3, 15.9, "ok", "64"], ["CT-0922", "Contator 9A, bobina 220V", 1, 138, "zero", "sem estoque"], ["CF-2502", "Cabo flex 2,5 azul, 100 m", 2, 289, "ok", "12"],
+      ["TM-1010", "Tomada 2P+T 10A", 10, 12.9, "ok", "150"], ["FI-0020", "Fita isolante 20 m", 5, 9.9, "ok", "80"]],
+    autopecas: [["PST-2210", "Pastilha dianteira Gol G5", 1, 129.9, "ok", "9"], ["AMT-0412", "Amortecedor traseiro Gol G5", 2, 199, "ok", "6"], ["VEL-2201", "Vela de ignição", 4, 21.9, "ok", "48"],
+      ["OLE-5301", "Óleo 5W30 sintético (litro)", 4, 37.9, "ok", "120"], ["—", "Correia do alternador", 1, 0, "ver", "conferir"]],
+    limpeza: [["5501", "Luva nitrílica M (caixa 100)", 5, 49.9, "ok", "38"], ["5120", "Capacete branco com carneira", 10, 32.9, "ok", "24"], ["3302", "Papel toalha (pacote 1.000)", 20, 18.9, "ok", "150"],
+      ["3410", "Saco de lixo 100 L (pacote 100)", 4, 47.9, "zero", "só 2"], ["—", "Detergente 5 L", 6, 0, "ver", "conferir"]],
+    papelaria: [["7104", "Caderno universitário 10 mat.", 4, 25.9, "ok", "200"], ["7233", "Lápis de cor 24 cores", 1, 42.9, "ok", "75"], ["7310", "Cola branca 90 g", 2, 4.9, "ok", "130"],
+      ["7002", "Sulfite A4 (pacote 500)", 1, 29.9, "ok", "310"], ["7256", "Tinta guache 6 cores", 1, 12.9, "zero", "sem estoque"]],
+    alimentos: [["0210", "Arroz tipo 1 (fardo 6 × 5 kg)", 5, 149.4, "ok", "60"], ["0415", "Leite integral 1 L (caixa 12)", 10, 59.9, "ok", "220"], ["0302", "Óleo de soja (caixa 20)", 2, 157.8, "ok", "45"],
+      ["0618", "Queijo mussarela (kg)", 12, 38.9, "ok", "96"], ["—", "Molho de tomate 2 kg", 3, 0, "ver", "conferir"]],
+  };
+  const valor = v => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  function mostrar(ramo) {
+    const itens = exemplos[ramo], linha = (n, resto) => `<tr class="linha-anim" style="animation-delay:${.25 + n * .18}s">${resto}</tr>`;
+    for (const pedido of document.querySelectorAll("[data-ramo]")) pedido.hidden = pedido.dataset.ramo !== ramo;
+    document.getElementById("exemplo").innerHTML = `<thead><tr><th class="hide-sm">Código</th><th>Item</th><th>Qtd</th><th class="num">Total</th><th>Estoque</th></tr></thead><tbody>`
+      + itens.map(([codigo, item, qtd, preco, classe, texto], n) => linha(n, `<td class="cod hide-sm">${codigo}</td><td>${item}</td><td>${qtd}</td><td class="num">${preco ? valor(qtd * preco) : "—"}</td><td><span class="chip ${classe}">${texto}</span></td>`)).join("")
+      + `</tbody><tfoot>${linha(itens.length, `<td class="hide-sm"></td><td class="num" colspan="3">Total R$ ${valor(itens.reduce((soma, i) => soma + i[2] * i[3], 0))}</td><td></td>`)}</tfoot>`;
+    const entrega = document.querySelector(".entrega");
+    entrega.replaceWith(entrega.cloneNode(true));  // elemento novo: a empilhadeira entra de novo
+  }
+  for (const r of document.getElementsByName("ramo")) r.onchange = () => mostrar(r.value);
+  mostrar(document.querySelector("[name=ramo]:checked").value);
 </script>
 </body>
 </html>

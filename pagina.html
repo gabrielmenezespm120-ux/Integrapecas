@@ -110,7 +110,7 @@
     thead { display:none; }
     tr { display:grid; grid-template-columns:auto 1fr auto; gap:4px 12px; align-items:baseline; padding:12px 0; border-bottom:1px solid var(--linha); }
     td { padding:0; border:0; }
-    .peca { grid-area:1 / 1 / 2 / 3; } .num { grid-area:1 / 3; } .sit { grid-column:3; text-align:right; }
+    .item { grid-area:1 / 1 / 2 / 3; } .num { grid-area:1 / 3; } .sit { grid-column:3; text-align:right; }
     .cod:empty { display:none; }
     .cod, .qtd { font-size:15px; font-weight:400; color:var(--aco); }
     .qtd::before { content:"Qtd "; }
@@ -156,7 +156,7 @@
     </div>
     <input id="arquivo" type="file" hidden accept="image/*,application/pdf,audio/*,.xlsx,.csv,.opus,.ogg,.m4a">
     <label for="texto">Ou cole o texto do pedido:</label>
-    <textarea id="texto" placeholder="Ex.: 2 filtro de óleo FLT-1001, 4 rolamento 6205"></textarea>
+    <textarea id="texto" placeholder="Ex.: 10 sacos de cimento, 4 canos de 50, 3 disjuntores DJ-1020"></textarea>
     <button id="gerar">Gerar orçamento</button>
     <div id="status" aria-live="polite"></div>
   </section>
@@ -170,7 +170,7 @@
     </div>
     <div class="cartao" id="quadro">
       <table aria-label="Itens do orçamento">
-        <thead><tr><th>Código</th><th>Peça</th><th>Qtd</th><th class="num">Total</th><th>Situação</th></tr></thead>
+        <thead><tr><th>Código</th><th>Item</th><th>Qtd</th><th class="num">Total</th><th>Situação</th></tr></thead>
         <tbody id="linhas"></tbody>
       </table>
       <p class="total">Total <span id="total"></span></p>
@@ -237,7 +237,7 @@ function desenhar(mudou) {
     const p = produto(i), [classe, texto] = situacao(i);
     return el("tr", { className: i === mudou ? "mudou" : "" },
       el("td", { className: "cod", textContent: p?.codigo || i.codigo }),
-      el("td", { className: "peca", textContent: p?.descricao || i.descricao }),
+      el("td", { className: "item", textContent: p?.descricao || i.descricao }),
       el("td", { className: "qtd", textContent: isNaN(i.quantidade) ? "?" : i.quantidade.toLocaleString("pt-BR") }),
       el("td", { className: "num", textContent: isNaN(contas[n]) ? "—" : contas[n].toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }),
       el("td", { className: "sit" }, el("span", { className: `chip ${classe}`, textContent: texto })));
