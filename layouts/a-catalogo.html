@@ -56,8 +56,8 @@
   .bancada { background: var(--branco); border: 1px solid var(--linha); border-radius: 6px; overflow: hidden; }
   .abas { margin: 0; padding: 0; border: 0; min-width: 0; }
   .abas legend { padding: 14px 20px 12px; font-weight: 600; }
-  .abas div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--linha); border: solid var(--linha); border-width: 1px 0; }
-  .abas label { display: grid; place-items: center; min-height: 44px; padding: 6px; background: var(--branco); font-size: 15px; font-weight: 600; line-height: 1.2; text-align: center; cursor: pointer; }
+  .abas div { display: flex; flex-wrap: wrap; gap: 1px; background: var(--linha); border: solid var(--linha); border-width: 1px 0; }
+  .abas label { flex: 1 0 22%; display: grid; place-items: center; min-height: 44px; padding: 6px; background: var(--branco); font-size: 15px; font-weight: 600; line-height: 1.2; text-align: center; cursor: pointer; }
   .abas label:hover { background: var(--chapa); }
   .abas label:has(:checked) { background: var(--sinal); }
   .abas label:has(:focus-visible) { outline: 3px solid var(--tinta); outline-offset: -3px; }
@@ -73,6 +73,9 @@
   .arq { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; font-weight: 600; line-height: 1.2; }
   .arq i { padding: 3px 6px; border-radius: 3px; background: var(--erro); color: #fff; font: 700 11px/1.2 Barlow, sans-serif; }
   .arq i.xls { background: var(--ok); }
+  .print { background: #D5DDE3; border-radius: 6px; padding: 8px 10px 10px; font-size: 13.5px; line-height: 1.45; }
+  .print b { display: block; margin-bottom: 5px; }
+  .print span { display: block; background: var(--branco); border-radius: 2px 10px 10px 10px; padding: 7px 10px; }
   .audio { display: flex; align-items: center; gap: 10px; }
   .audio svg { flex: none; width: 34px; height: 34px; } .audio svg.onda { flex: 1; width: auto; min-width: 0; height: 26px; }
   .seta { display: flex; align-items: center; gap: 10px; margin: 14px 0; color: var(--aco); font-size: 14px; font-weight: 600; }
@@ -110,7 +113,7 @@
   .palco svg { display: block; width: 100%; height: auto; }
   .ramo h3 { font-size: 25px; padding: 16px 18px 4px; }
   .ramo p { margin: 0; padding: 0 18px 20px; color: var(--aco); font-size: 15.5px; line-height: 1.45; }
-  .serve { display: grid; grid-template-columns: 1fr 1.3fr; gap: 20px 56px; align-items: center; margin-top: 20px; padding: 28px; background: var(--branco); border: 1px solid var(--linha); border-radius: 6px; }
+  .serve { grid-column: 2 / -1; display: grid; grid-template-columns: 1fr 1.3fr; gap: 20px 56px; align-items: center; padding: 28px; background: var(--branco); border: 1px solid var(--linha); border-radius: 6px; }
   .serve h3 { font-size: 34px; }
   .serve p { margin: 8px 0 0; color: var(--aco); }
   .serve ul { margin: 0; padding: 0; list-style: none; }
@@ -223,8 +226,8 @@
     .hero, .titulo, .faq { grid-template-columns: 1fr; gap: 28px; }
     .hero { padding-top: 40px; }
     .faixa .wrap, .passos, .planos, .recursos { grid-template-columns: 1fr; }
-    .ramos { grid-template-columns: repeat(2, 1fr); gap: 14px; }
-    .serve { grid-template-columns: minmax(0, 1fr); padding: 22px; margin-top: 14px; }
+    .ramos { grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .serve { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr); padding: 22px; }
     .prova { grid-template-columns: minmax(0, 1fr); gap: 28px; }
     .dificeis { grid-template-columns: repeat(2, 1fr); margin-top: 40px; }
     .faixa div.item { border-left: 0; border-top: 1px solid #2E4157; padding-left: 0; }
@@ -236,7 +239,7 @@
     table.orc { font-size: 13px; }
   }
   .marca, .bt { white-space: nowrap; }
-  @media (max-width: 520px) { .wrap { padding-left: 16px; padding-right: 16px; } .hide-sm, nav .bt-cheio { display: none; } .ramo h3 { font-size: 21px; padding: 12px 12px 4px; } .ramo p { font-size: 14.5px; padding: 0 12px 14px; } .entrega svg { width: 150px; } .entrega p b { font-size: 19px; }
+  @media (max-width: 520px) { .wrap { padding-left: 16px; padding-right: 16px; } .hide-sm, nav .bt-cheio { display: none; } .ramos { grid-template-columns: repeat(2, 1fr); } .ramo:nth-child(9) { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; align-content: center; } .ramo:nth-child(9) .palco { grid-row: span 2; display: grid; align-items: end; } .ramo h3 { font-size: 21px; padding: 12px 12px 4px; } .ramo p { font-size: 14.5px; padding: 0 12px 14px; } .entrega svg { width: 150px; } .entrega p b { font-size: 19px; }
     .hero { grid-template-columns: minmax(0, 1fr); } .mesa { padding: 16px 12px 0; } .folha-orc { padding: 8px 8px 2px; } .entrega { margin: 14px -12px 0; padding: 0 12px; }
     .papel { font-size: 22px; } .dificeis { grid-template-columns: 1fr; gap: 20px; } table.orc th, table.orc td { padding: 6px 4px; }
     .meio, .direita { padding: 16px 14px; } .chip { display: inline-block; padding: 2px 5px; white-space: normal; line-height: 1.25; } }
@@ -280,6 +283,7 @@
           <label><input type="radio" name="ramo" value="construcao" checked>Construção</label>
           <label><input type="radio" name="ramo" value="eletrica">Elétrica</label>
           <label><input type="radio" name="ramo" value="autopecas">Autopeças</label>
+          <label><input type="radio" name="ramo" value="farmacia">Farmácia</label>
           <label><input type="radio" name="ramo" value="limpeza">Limpeza e EPI</label>
           <label><input type="radio" name="ramo" value="papelaria">Papelaria</label>
           <label><input type="radio" name="ramo" value="alimentos">Alimentos</label>
@@ -298,6 +302,10 @@
             0:18
           </div>
           <p>“Vê pra mim um jogo de pastilha dianteira do Gol G5, dois amortecedor traseiro, quatro vela, quatro litro de 5W30 e a correia do alternador”</p><small>07:52</small>
+        </div>
+        <div class="zap" data-ramo="farmacia" hidden>
+          <div class="print"><b>Rosa, cuidadora</b><span>Acabou aqui: 4 pacote de fralda geriátrica G, 3 lenço umedecido, 2 cotonete, 6 pasta de dente e 1 dipirona</span></div>
+          <p>Consegue o preço disso pra hoje?</p><small>16:32</small>
         </div>
         <div class="zap" data-ramo="limpeza" hidden>
           <div class="doc">5 cx luva nitrílica tam. M<br>10 un capacete branco com carneira<br>20 pct papel toalha<br>4 pct saco de lixo 100 L<br>6 un detergente 5 L</div>
@@ -395,6 +403,26 @@
           <h3>Autopeças e máquinas</h3><p>Áudio da oficina, código original, foto da etiqueta</p>
         </div>
         <div class="ramo">
+          <div class="palco"><svg viewBox="0 10 200 122" role="img" aria-label="Frasco com cruz verde, caixa e creme em bisnaga"><ellipse class="sb" cx="100" cy="128" rx="86" ry="4"/>
+<path class="c ac" d="M130 44 l12 -10 v82 l-12 10 z"/>
+<path class="c br" d="M82 44 l12 -10 h48 l-12 10 z"/>
+<rect class="c vd" x="82" y="44" width="48" height="82"/>
+<path class="c am" d="M82 62 h48 v24 h-48 z"/>
+<path class="c" fill="none" d="M92 98 h28 M92 109 h18"/>
+<g transform="translate(-5 0)">
+<rect class="c es" x="27" y="32" width="44" height="17" rx="4"/>
+<path fill="none" stroke="#9AA8B5" stroke-width="2.5" stroke-linecap="round" d="M38 37 v7 M49 37 v7 M60 37 v7"/>
+<path class="c am" d="M33 49 h32 v6 q13 4 13 18 v45 q0 8 -8 8 H28 q-8 0 -8 -8 V73 q0 -14 13 -18 z"/>
+<rect class="c br" x="20" y="74" width="58" height="38"/>
+<path class="c" fill="#1E7A46" style="stroke-width:2.5" d="M44 79 h10 v9 h9 v10 h-9 v9 h-10 v-9 h-9 v-10 h9 z"/>
+</g>
+<path class="c br" d="M152 40 h38 l-7 70 h-24 z"/>
+<path class="c am" d="M155 66 h32 l-2.500 24 h-27 z"/>
+<path class="c" fill="none" style="stroke-width:2.500" d="M159 40 v6 M167 40 v6 M175 40 v6 M183 40 v6"/>
+<rect class="c es" x="157" y="110" width="28" height="16" rx="3"/></svg></div>
+          <h3>Farmácia</h3><p>A lista da família ou do cuidador, por print ou por texto</p>
+        </div>
+        <div class="ramo">
           <div class="palco"><svg viewBox="0 10 200 122" role="img" aria-label="Parafusadeira e uma porca"><ellipse class="sb" cx="100" cy="128" rx="84" ry="4"/>
 <rect class="c ac" x="136" y="45" width="46" height="8" rx="2"/>
 <path class="c" fill="none" style="stroke-width:2.5" d="M150 46 l5 6 M161 46 l5 6 M172 46 l5 6"/>
@@ -473,14 +501,14 @@
 </g></svg></div>
           <h3>Informática e segurança</h3><p>A lista de equipamentos, com modelo e quantidade</p>
         </div>
-      </div>
-      <div class="serve">
-        <div><h3>Seu ramo não está aqui?</h3><p>Três vezes “sim” e o FastQuote serve para você.</p></div>
-        <ul>
-          <li>O cliente manda uma lista de itens?</li>
-          <li>O preço está num sistema ou numa planilha?</li>
-          <li>Alguém passa horas digitando orçamento?</li>
-        </ul>
+        <div class="serve">
+          <div><h3>Seu ramo não está aqui?</h3><p>Três vezes “sim” e o FastQuote serve para você.</p></div>
+          <ul>
+            <li>O cliente manda uma lista de itens?</li>
+            <li>O preço está num sistema ou numa planilha?</li>
+            <li>Alguém passa horas digitando orçamento?</li>
+          </ul>
+        </div>
       </div>
     </div>
   </section>
@@ -607,7 +635,7 @@
       <div class="titulo"><h2>Perguntas de quem faz orçamento todo dia</h2></div>
       <div class="faq">
         <div>
-          <details><summary>Serve para o meu ramo?</summary><p>Serve se o cliente manda uma lista e o preço está numa tabela. Se você cobra por medida, por diária ou por hora de serviço, fale com a gente antes: essa conta o sistema ainda não faz.</p></details>
+          <details><summary>Serve para o meu ramo?</summary><p>Serve se o cliente manda uma lista e o preço está numa tabela. Se você cobra por medida, por fórmula, por diária ou por hora de serviço, fale com a gente antes: essa conta o sistema ainda não faz.</p></details>
           <details><summary>Preciso trocar meu sistema?</summary><p>Não. O FastQuote usa o relatório de estoque e preço que o seu sistema já exporta.</p></details>
           <details><summary>E se o cliente não mandar o código?</summary><p>O sistema procura pelo nome. Se só um produto serve, já traz o preço. Se mais de um serve, mostra as opções e o vendedor toca na certa.</p></details>
         </div>
@@ -638,6 +666,8 @@
       ["TM-1010", "Tomada 2P+T 10A", 10, 12.9, "ok", "150"], ["FI-0020", "Fita isolante 20 m", 5, 9.9, "ok", "80"]],
     autopecas: [["PST-2210", "Pastilha dianteira Gol G5", 1, 129.9, "ok", "9"], ["AMT-0412", "Amortecedor traseiro Gol G5", 2, 199, "ok", "6"], ["VEL-2201", "Vela de ignição", 4, 21.9, "ok", "48"],
       ["OLE-5301", "Óleo 5W30 sintético (litro)", 4, 37.9, "ok", "120"], ["—", "Correia do alternador", 1, 0, "ver", "conferir"]],
+    farmacia: [["2041", "Fralda geriátrica G (pacote 8)", 4, 29.9, "ok", "62"], ["2097", "Lenço umedecido (pacote 100)", 3, 14.9, "ok", "85"], ["3105", "Hastes flexíveis (caixa 150)", 2, 8.9, "ok", "140"],
+      ["3011", "Creme dental 90 g", 6, 5.9, "zero", "só 4"], ["—", "Dipirona: gotas ou comprimido?", 1, 0, "ver", "conferir"]],
     limpeza: [["5501", "Luva nitrílica M (caixa 100)", 5, 49.9, "ok", "38"], ["5120", "Capacete branco com carneira", 10, 32.9, "ok", "24"], ["3302", "Papel toalha (pacote 1.000)", 20, 18.9, "ok", "150"],
       ["3410", "Saco de lixo 100 L (pacote 100)", 4, 47.9, "zero", "só 2"], ["—", "Detergente 5 L", 6, 0, "ver", "conferir"]],
     papelaria: [["7104", "Caderno universitário 10 mat.", 4, 25.9, "ok", "200"], ["7233", "Lápis de cor 24 cores", 1, 42.9, "ok", "75"], ["7310", "Cola branca 90 g", 2, 4.9, "ok", "130"],

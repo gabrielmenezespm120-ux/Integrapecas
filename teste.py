@@ -427,7 +427,7 @@ def site(rota, corpo=None, login="joao:senha1", tipo="text/plain; charset=utf-8"
 st, _, html = site("/", login=None)                                # quem visita vê a apresentação, com o botão para o vendedor entrar
 assert st == 200 and "O orçamento sai pronto".encode() in html and b'href="/entrar"' in html, st
 ramos = [re.findall(r, html.decode(), re.M) for r in (r'name="ramo" value="(\w+)"', r'data-ramo="(\w+)"', r"^ +(\w+): \[\[")]
-assert len(ramos[0]) == 6 and ramos[0] == ramos[1] == ramos[2], ramos  # cada ramo da entrada tem o botão, a mensagem do cliente e o orçamento de exemplo
+assert len(ramos[0]) == 7 and ramos[0] == ramos[1] == ramos[2], ramos  # cada ramo da entrada tem o botão, a mensagem do cliente e o orçamento de exemplo
 st, h, logo = site("/marca/logo.svg", login=None)
 assert st == 200 and h["Content-Type"] == "image/svg+xml" and logo.startswith(b"<svg"), st
 for rota in ("/config.json", "/app.py", "/pagina.html", "/demo/estoque.csv", "/layouts/b-documento.html", "/marca/../../config.json", "/marca/"):
