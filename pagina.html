@@ -32,13 +32,14 @@
   .opcao small { display:block; font-size:.9rem; color:var(--mut); }
   .opcao b { color:var(--tx); }
   .opcao small span { display:inline-block; }  /* o código não se parte no hífen */
+  .opcao em { display:block; font-style:normal; color:var(--ok); }
   .conta { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; margin-top:12px; }
   .conta input { width:5em; margin-left:8px; padding:8px 10px; border:1px solid var(--bd); border-radius:8px; background:transparent; color:var(--tx); font:inherit; }
   /* espaço sempre reservado: se a tela se mexer ao tocar, o próximo toque pega a opção errada */
   .conta output { flex-basis:100%; min-height:1.45em; }
   #achados, #conferir { border-top:1px solid var(--bd); margin-top:16px; padding-top:16px; }
   #achados fieldset { border:0; margin-top:12px; padding:0; }
-  #achados legend { margin-bottom:8px; }
+  #achados legend:has(+ details) { margin-bottom:8px; }
   #faltam { min-height:1.45em; margin:16px 0 0; color:var(--warn); }
   .ok { color:var(--ok); font-weight:600; } .er { color:var(--er); font-weight:600; }
   ul.avisos { margin:8px 0 0; padding-left:20px; color:var(--warn); }
@@ -73,7 +74,7 @@
   <section class="card" id="resultado" hidden>
     <h2 id="resumo" tabindex="-1"></h2>
     <div id="duvidas"></div>
-    <div id="achados">Achei pelo nome. Se não for o certo, troque:<div id="trocas"></div></div>
+    <div id="achados">Achei estes. Se algum não for o certo, troque:<div id="trocas"></div></div>
     <div id="conferir">Conferir:<ul class="avisos" id="avisos"></ul></div>
     <p id="faltam" aria-live="polite"></p>
     <button id="baixar">Baixar orçamento</button>
@@ -125,10 +126,10 @@ function contarSemPreco() {
   $("faltam").textContent = n ? `${quantos(n)} sem preço na planilha.` : "";
 }
 
-const dados = o => el("small", {}, el("b", { textContent: o.valor == null ? "Sem preço no cadastro" : reais(o.valor) }), ` · estoque ${o.estoque || "?"} · `, el("span", { textContent: `cód. ${o.codigo}` }));
-
-// item com dúvida, ou achado pelo nome (vem fechado, com Trocar): o vendedor toca no produto certo e acerta a quantidade; a resposta fica no próprio item
+// item com dúvida, ou que já veio com produto (fechado, com Trocar): o vendedor toca no certo e acerta a quantidade; a resposta fica no próprio item
 function cartao(item) {
+  const dados = o => el("small", {}, el("b", { textContent: o.valor == null ? "Sem preço no cadastro" : reais(o.valor) }), ` · estoque ${o.estoque || "?"} · `,
+    el("span", { textContent: `cód. ${o.codigo}` }), ...o.codigo === item.lembrado ? [el("em", { textContent: "Igual à última vez" })] : []);
   const escolhido = el("span", {}), conta = el("output", {});
   const quantidade = el("input", { inputMode: "decimal", required: true, pattern: "\\d+(,\\d+)?", title: "Só o número, com vírgula se precisar. Ex.: 2,5",
                                    value: String(item.quantidade).replace(".", ","), oninput: atualizar });
@@ -140,18 +141,18 @@ function cartao(item) {
   }
   const opcao = (codigo, ...texto) => el("label", { className: "opcao" },
     el("input", { type: "radio", name: `item${itens.indexOf(item)}`, checked: codigo && codigo === item.produto,
-                  onchange: () => { item.produto = codigo; atualizar(); contarSemPreco(); } }), el("span", {}, ...texto));
+                  onchange: () => { item.produto = codigo; item.tocado = true; atualizar(); contarSemPreco(); } }), el("span", {}, ...texto));
   const corpo = [...item.opcoes.map(o => opcao(o.codigo, o.descricao, dados(o))), opcao(null, "Deixar sem preço"),
     el("div", { className: "conta" }, el("label", {}, "Quantidade", quantidade), item.unidade, conta)];
   atualizar();
-  return el("fieldset", {}, el("legend", { textContent: `${item.codigo} ${item.descricao}`.trim() }), ...item.duvida
-    ? [el("p", { className: "duvida", textContent: item.duvida }), ...corpo]
-    : [el("details", {}, el("summary", { className: "opcao" }, escolhido, el("span", { textContent: "Toque no produto certo:" })), ...corpo)]);
+  return el("fieldset", {}, el("legend", { textContent: `${item.codigo} ${item.descricao}`.trim() }),
+    ...item.duvida ? [el("p", { className: "duvida", textContent: item.duvida })] : [],
+    ...item.produto ? [el("details", {}, el("summary", { className: "opcao" }, escolhido, el("span", { textContent: "Toque no produto certo:" })), ...corpo)] : corpo);
 }
 
 function mostrarPedido(pedido) {
   itens = pedido.itens;
-  const duvidas = itens.filter(i => i.duvida && i.opcoes.length), achados = itens.filter(i => !i.duvida && i.opcoes.length);
+  const duvidas = itens.filter(i => i.opcoes.length && !i.produto), achados = itens.filter(i => i.opcoes.length && i.produto);
   const avisos = [...itens.filter(i => i.duvida && !i.opcoes.length).map(i => `${i.codigo || i.descricao}: ${i.duvida}`), ...pedido.avisos];
   $("resumo").textContent = `Pedido com ${quantos(itens.length)}.` + (duvidas.length ? ` Escolha o produto certo em ${duvidas.length}:` : "");
   $("duvidas").replaceChildren(...duvidas.map(cartao));

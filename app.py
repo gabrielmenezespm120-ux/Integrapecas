@@ -49,6 +49,7 @@ BASE = Path(__file__).parent
 CFG = json.loads((BASE / "config.json").read_text(encoding="utf-8"))
 GRAPH = f"https://graph.facebook.com/{os.environ.get('GRAPH_VERSION', 'v21.0')}"
 _whisper, _whisper_lock = None, threading.Lock()
+_escolhas_lock = threading.Lock()
 _processadas = set()  # shortcut: dedup só em memória; se rodar em mais de um processo, gravar em disco/banco
 
 PROMPT = """Você recebe um pedido que um cliente mandou a uma loja ou distribuidora (texto, foto, print, PDF ou planilha).
@@ -284,7 +285,7 @@ def num(valor: str):
 
 
 def _chave(texto) -> str:
-    sem_acento = unicodedata.normalize("NFKD", str(texto or "")).encode("ascii", "ignore").decode()
+    sem_acento = unicodedata.normalize("NFKD", str(texto or "")).replace("⁄", "/").encode("ascii", "ignore").decode()  # ½ → 1/2
     return sem_acento.strip().lower()
 
 
@@ -325,11 +326,16 @@ def atualizar_estoque(dados: bytes, arquivo: str) -> int:
     return len(itens)
 
 
-def termos(texto: str) -> set[str]:
-    """Palavras e números de um nome, e o começo das palavras: SOLD e SOLDÁVEL têm "sold*" em comum."""
+def palavras(texto: str) -> list[str]:
+    """Palavras e números de um nome, na ordem, sem acento, pontuação nem "de", "com"..."""
     partes = re.findall(r"\d+(?:[.,/]\d+)*|[a-z]+", re.sub("['’]", "", _chave(texto)))
-    partes = [p for p in partes if p not in {"de", "da", "do", "das", "dos", "com", "para", "em", "e"}]
-    return {p.replace(",", ".") for p in partes} | {p[:4] + "*" for p in partes if p.isalpha() and len(p) > 3}
+    return [p.replace(",", ".") for p in partes if p not in {"de", "da", "do", "das", "dos", "com", "para", "em", "e"}]
+
+
+def termos(texto: str) -> set[str]:
+    """As palavras de um nome e o começo delas: SOLD e SOLDÁVEL têm "sold*" em comum."""
+    partes = palavras(texto)
+    return set(partes) | {p[:4] + "*" for p in partes if p.isalpha() and len(p) > 3}
 
 
 def termos_do_pedido(item: dict) -> set[str]:
@@ -373,11 +379,53 @@ def mesmo_codigo(item: dict, cad: dict) -> bool:
     return codigo == normalizar(cad["codigo"]) or codigo in normalizar(cad["descricao"])
 
 
+def arquivo_escolhas() -> Path:
+    return (BASE / CFG["estoque_csv"]).with_name("escolhas.json")
+
+
+def carregar_escolhas() -> dict:
+    """O que os vendedores da loja já escolheram: pedido → {"produto", "duvida"}, ou None para perguntar sempre."""
+    try:
+        return json.loads(arquivo_escolhas().read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):  # ainda não existe, ou estragou: aprende de novo
+        return {}
+
+
+def chave_escolha(item: dict) -> str:
+    """O que precisa ser igual para valer a escolha de outro pedido: código, nome e unidade. "" se não sabe ler o nome."""
+    nome = " ".join(palavras(f"{item['codigo']} {item['descricao']}"))
+    return nome and f"{nome}|{_chave(item['unidade'])}"
+
+
+def lembrar(itens: list[dict]):
+    """Guarda o que o vendedor escolheu na tela, para o próximo pedido igual já vir com o mesmo produto."""
+    # shortcut: um arquivo relido a cada pedido e regravado a cada escolha nova; passar para SQLite se chegar a dezenas de milhares
+    with _escolhas_lock:
+        antes = carregar_escolhas()
+        escolhas = dict(antes)
+        for i in itens:
+            chave = chave_escolha(i)
+            if not chave or (escolhas.get(chave, "") is None and not i["lembrado"]):
+                continue
+            if i["quantidade"] != i["pedida"] or (i["tocado"] and not i["produto"]):
+                escolhas.pop(chave, None)  # a unidade é outra (galão, litro) e a conta muda a cada pedido, ou nenhum serve
+            elif i["tocado"]:
+                # a mesma pergunta com outra resposta: depende do cliente, então passa a perguntar sempre
+                varia = i["lembrado"] and i["duvida"] and i["produto"] != i["lembrado"]
+                escolhas[chave] = None if varia else {"produto": i["produto"], "duvida": i["duvida"]}
+        if escolhas != antes:
+            temp = arquivo_escolhas().with_suffix(".novo")
+            temp.write_text(json.dumps(escolhas, ensure_ascii=False, indent=1), encoding="utf-8")
+            os.replace(temp, arquivo_escolhas())
+
+
 def cotar(itens: list[dict]) -> tuple[list[dict], list[str]]:
     """Acha no estoque o produto de cada item, pelo código ou pelo nome. Devolve os itens e os avisos.
 
     Cada item ganha "produto" (código no cadastro; None = sem preço), "duvida" e "opcoes" para o vendedor escolher.
     Achado pelo nome não tem dúvida, mas leva as opções para trocar: ele primeiro e depois os parecidos.
+    Pedido igual a um que o vendedor já respondeu vem com o mesmo produto, em "produto" e em "lembrado".
+    A tela devolve os mesmos itens a planilha() e lembrar(), com "produto" e "quantidade" corrigidos e "tocado" no que foi escolhido.
     Pelo nome, o Claude só aponta números da lista que o programa montou: produto e preço vêm sempre do estoque.
     """
     estoque, vagas, conferir = carregar_estoque(), CFG["linha_final"] - CFG["linha_inicial"] + 1, []
@@ -388,7 +436,9 @@ def cotar(itens: list[dict]) -> tuple[list[dict], list[str]]:
     achados = [cad if cad and mesmo_nome(i, cad) else None for i, cad in zip(itens, do_codigo)]
     # código igual com nome de outra coisa pode ser o número interno do cliente: sem preço até alguém conferir
     opcoes = {n: [do_codigo[n]] if do_codigo[n] else [] for n, cad in enumerate(achados) if not cad}
-    perguntas = {}
+    with _escolhas_lock:
+        escolhas_feitas = carregar_escolhas()
+    perguntas, lembrados, trocas = {}, {}, {}  # trocas: item → parecidos que podem ir no lugar do achado
 
     # shortcut: índice refeito a cada pedido (0,2 s com 50 mil produtos); guardar em memória se o estoque for bem maior
     onde = indice(estoque) if opcoes else {}
@@ -396,6 +446,13 @@ def cotar(itens: list[dict]) -> tuple[list[dict], list[str]]:
     for n in opcoes:
         i = itens[n]
         candidatos = parecidos(termos_do_pedido(i), estoque, onde)
+        trocas[n] = [cad for cad in candidatos if mesmo_nome(i, cad)]
+        feita = escolhas_feitas.get(chave_escolha(i))
+        cad = estoque.get(normalizar(feita["produto"])) if feita else None
+        if cad:  # já respondido: não precisa da IA
+            achados[n], lembrados[n] = cad, feita["duvida"]
+            opcoes[n] = [cad] + [troca for troca in trocas[n] if troca != cad]
+            continue
         if do_codigo[n] and do_codigo[n] not in candidatos:
             candidatos.insert(0, do_codigo[n])
         if candidatos:
@@ -417,16 +474,18 @@ def cotar(itens: list[dict]) -> tuple[list[dict], list[str]]:
             continue
         # código diferente do pedido pode ser outra peça de mesmo nome, então nunca põe o preço sozinho
         if len(servem) == 1 and not e["duvida"] and mesmo_codigo(itens[n], servem[0]):
-            achados[n] = servem[0]
-            outros = [cad for m, cad in ofertas.values() if m == n and mesmo_nome(itens[n], cad)]
+            achados[n], outros = servem[0], trocas[n]
         else:
             perguntas[n], outros = e["duvida"], opcoes[n]
         opcoes[n] = servem + [cad for cad in outros if cad not in servem]
 
-    itens = [{**i, "produto": cad["codigo"] if cad else None, "duvida": "", "opcoes": []} for i, cad in zip(itens, achados)]
+    itens = [{**i, "pedida": i["quantidade"], "produto": cad["codigo"] if cad else None, "lembrado": None, "tocado": False,
+              "duvida": "", "opcoes": []} for i, cad in zip(itens, achados)]
     for n, servem in opcoes.items():
         itens[n]["opcoes"] = [{**cad, "valor": num(cad["preco"])} for cad in servem]
-        if not achados[n]:
+        if n in lembrados:
+            itens[n].update(lembrado=itens[n]["produto"], duvida=lembrados[n])
+        elif not achados[n]:
             motivo = "o código bate, mas o nome não" if do_codigo[n] else "não achei no estoque"
             pergunta = perguntas.get(n) or ("Seria este?" if len(servem) == 1 else "Qual destes?")
             itens[n]["duvida"] = motivo if not servem else f"{motivo}. {pergunta}" if itens[n]["codigo"] else pergunta
@@ -438,11 +497,12 @@ def em_texto(itens: list[dict]) -> list[str]:
     linhas, pelo_nome = [], ["Achei pelo nome, confira:"]
     for i in itens:
         nome = i["codigo"] or i["descricao"]
-        if i["duvida"]:
+        if i["produto"] and i["opcoes"]:
+            lembrado = ", igual à última vez" + (f" ({i['duvida']})" if i["duvida"] else "") if i["lembrado"] else ""
+            pelo_nome.append(f"{nome} → {rotulo(i['opcoes'][0])}{lembrado}")
+        elif i["duvida"]:
             sem_preco = "sem preço. " if i["opcoes"] and not i["codigo"] else ""
             linhas.append("\n• ".join([f"{nome}: {sem_preco}{i['duvida']}", *map(rotulo, i["opcoes"])]))
-        elif i["opcoes"]:
-            pelo_nome.append(f"{nome} → {rotulo(i['opcoes'][0])}")
     return linhas + (["\n• ".join(pelo_nome)] if len(pelo_nome) > 1 else [])
 
 
@@ -589,7 +649,12 @@ class Servidor(BaseHTTPRequestHandler):
                 else:
                     self._responder(422, "Não encontrei itens nesse pedido. " + " ".join(avisos))
                 return
-            caminho = planilha(json.loads(dados), nome)  # 2º passo: os mesmos itens, com o que o vendedor escolheu
+            itens = json.loads(dados)  # 2º passo: os mesmos itens, com o que o vendedor escolheu
+            caminho = planilha(itens, nome)
+            try:
+                lembrar(itens)
+            except Exception as e:  # o orçamento já está pronto: não pode se perder por causa disso
+                print(f"erro ao guardar as escolhas ({nome}): {e!r}")
         except (ValueError, csv.Error) as e:
             self._responder(422, f"Não deu certo: {e}")
             return

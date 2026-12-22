@@ -180,6 +180,101 @@ app.escolher = lambda texto: [{"item": 1, "opcoes": [2], "duvida": ""}, {"item":
 repetido = app.cotar([item("", "CIMENTO 50KG")])[0][0]
 assert (repetido["produto"], repetido["duvida"], repetido["opcoes"][0]["codigo"]) == ("2001", "", "2001"), repetido
 
+# o que o vendedor escolhe vale para o próximo pedido igual, sem gastar a segunda pergunta à IA
+def pedir(*itens, toques={}, quantidades={}):
+    """Um pedido pelo site. Devolve os itens como chegaram à tela; depois o vendedor toca em {posição: produto} e baixa a planilha."""
+    na_tela = app.cotar(list(itens))[0]
+    volta = json.loads(json.dumps(na_tela))
+    for n, codigo in toques.items():
+        volta[n].update(produto=codigo, tocado=True)
+    for n, quantidade in quantidades.items():
+        volta[n]["quantidade"] = quantidade
+    app.lembrar(volta)
+    return na_tela
+
+def veio(i):
+    return i["produto"], i["lembrado"], i["duvida"]
+
+def cano(texto="CANO DE ESGOTO 50MM", quantidade=3, unidade=""):
+    return item("", texto, quantidade, "TUBO PVC ESGOTO", unidade)
+
+app.escolher = ia({1: (["TUBO PVC ESG 50MM 6M"], "")})
+pedir(cano())
+assert veio(pedir(cano(), toques={0: "1010"})[0]) == ("1020", None, "")          # só baixar, sem trocar, não ensina nada
+enviado.clear()
+de_novo = pedir(cano("Cano esgoto 50 mm", 7))[0]                                 # escrito de outro jeito, é o mesmo pedido
+assert veio(de_novo) == ("1010", "1010", "") and enviado == [], (de_novo, enviado)
+assert [o["codigo"] for o in de_novo["opcoes"]] == ["1010", "1020", "1021"], de_novo  # e continua dando para trocar
+assert app.em_texto([de_novo]) == ["Achei pelo nome, confira:\n• Cano esgoto 50 mm → TUBO PVC SOLD 50MM 6M (cód. 1010, R$ 89,90, estoque 12), igual à última vez"]
+pedir(cano(), toques={0: "1021"})
+assert veio(pedir(cano())[0]) == ("1021", "1021", "")                            # trocou de novo: vale a última
+pedir(cano(), toques={0: None})
+assert veio(pedir(cano())[0]) == ("1020", None, "")                              # deixou sem preço: esquece
+
+# item com dúvida: da próxima vez vem a mesma pergunta, já respondida
+cimento, pergunta = item("", "CIMENTO 50KG", 10), "CP II ou CP IV?"
+app.escolher = ia({1: (["CIMENTO CP II 50KG VOTORAN", "CIMENTO CP IV 50KG CAUE"], pergunta)})
+assert veio(pedir(cimento, toques={0: "2001"})[0]) == (None, None, pergunta)
+enviado.clear()
+assert veio(pedir(cimento)[0]) == ("2001", "2001", pergunta) and enviado == [], enviado
+assert app.em_texto(app.cotar([cimento])[0]) == ["Achei pelo nome, confira:\n• CIMENTO 50KG → CIMENTO CP II 50KG VOTORAN (cód. 2001, R$ 38,90, estoque 200), igual à última vez (CP II ou CP IV?)"]
+# respondeu diferente em outro pedido: a resposta depende do cliente, então passa a perguntar sempre
+pedir(cimento, toques={0: "2002"})
+assert veio(pedir(cimento, toques={0: "2002"})[0]) == veio(pedir(cimento)[0]) == (None, None, pergunta)
+
+# o mesmo pedido baixado mais de uma vez: vale o que ficou por último, inclusive voltar ao que tinha vindo
+app.escolher = ia({1: (["TUBO PVC ESG 50MM 6M"], ""), 2: (["CIMENTO CP II 50KG VOTORAN", "CIMENTO CP IV 50KG CAUE"], pergunta)})
+dois = [cano("CANO 50MM"), item("", "CIMENTO SACO 50KG")]
+volta = json.loads(json.dumps(app.cotar(dois)[0]))
+for a, b in (("1010", "2001"), ("1021", "2002"), ("1020", "2002")):
+    volta[0].update(produto=a, tocado=True)
+    volta[1].update(produto=b, tocado=True)
+    app.lembrar(volta)
+assert [veio(i) for i in pedir(*dois)] == [("1020", "1020", ""), ("2002", "2002", pergunta)]
+volta = json.loads(json.dumps(app.cotar(dois)[0]))                               # tocou no errado, baixou, corrigiu e baixou de novo
+for b in ("2001", "2002"):
+    volta[1].update(produto=b, tocado=True)
+    app.lembrar(volta)
+assert veio(pedir(*dois)[1]) == ("2002", "2002", pergunta)
+
+# quantidade corrigida é sinal de unidade diferente (galão, litro) e a conta muda a cada pedido: não guarda, e esquece se já sabia
+app.escolher = ia({1: (["TUBO PVC ESG 50MM 6M"], "")})
+pedir(cano("CANO PRETO 50MM"), toques={0: "1010"}, quantidades={0: 18})
+assert veio(pedir(cano("CANO PRETO 50MM"), toques={0: "1010"})[0]) == ("1020", None, "")
+assert veio(pedir(cano("CANO PRETO 50MM"), quantidades={0: 18})[0]) == ("1010", "1010", "")
+assert veio(pedir(cano("CANO PRETO 50MM"))[0]) == ("1020", None, "")
+# pedido por barra não responde o pedido por metro
+pedir(cano("CANO BRANCO 50MM", unidade="BARRA"), toques={0: "1010"})
+assert [veio(pedir(cano("CANO BRANCO 50MM", unidade=u))[0])[0] for u in ("BARRA", "M", "")] == ["1010", "1020", "1020"]
+# código e nome contam juntos: o mesmo número interno em outro cliente pode ser outra peça
+app.escolher = ia({1: (["FILTRO DE OLEO MOTOR"], "")})
+pedir(item("FLT-9999", "FILTRO DE OLEO"), toques={0: "4001"})
+assert veio(pedir(item("flt 9999", "FILTRO OLEO"))[0])[:2] == ("4001", "4001")
+assert veio(pedir(item("FLT-9999", "FILTRO DE AR"))[0])[:2] == (None, None)
+
+# só vai para a IA o que ela ainda precisa responder
+app.escolher = ia({2: (["CONTATOR 9A 220V LC1D09M7"], "")})
+enviado.clear()
+assert [i["produto"] for i in pedir(cano("CANO 50MM"), item("", "CONTATOR 9A"))] == ["1020", "3001"]
+assert len(enviado) == 1 and "Item 2: " in enviado[0] and "Item 1: " not in enviado[0], enviado
+
+# o produto lembrado saiu do estoque, ou o arquivo das escolhas estragou: volta a perguntar em vez de falhar
+app.escolher = ia({1: (["TUBO PVC ESG 50MM 6M"], "")})
+loja = (tmp / "loja.csv").read_text(encoding="utf-8")
+(tmp / "loja.csv").write_text(loja.replace("1010;TUBO PVC SOLD 50MM 6M;89,90;12\n", ""), encoding="utf-8")
+assert veio(pedir(cano("CANO BRANCO 50MM", unidade="BARRA"))[0]) == ("1020", None, "")
+(tmp / "loja.csv").write_text(loja, encoding="utf-8")
+assert veio(pedir(cano("CANO BRANCO 50MM", unidade="BARRA"))[0]) == ("1010", "1010", "")
+app.arquivo_escolhas().write_text('{"cano', encoding="utf-8")
+assert veio(pedir(cano("CANO BRANCO 50MM", unidade="BARRA"))[0]) == ("1020", None, "")
+app.arquivo_escolhas().unlink()
+
+# pedidos que só parecem iguais
+igual = lambda a, b: app.chave_escolha(item("", a)) == app.chave_escolha(item("", b))
+assert igual("FILTRO DE ÓLEO", "filtro oleo") and igual("CORREIA POLY-V", "Correia Poly V") and igual("JOELHO ½", "JOELHO 1/2")
+assert not igual("JOELHO ½", "JOELHO 12") and not igual("CURVA 90 50MM", "CURVA 50 90MM") and not igual("TORNEIRA COM BICO", "TORNEIRA SEM BICO")
+assert not app.chave_escolha(item("", "滤清器", 1, "FILTRO DE OLEO"))              # nome que o programa não sabe ler: não guarda
+
 # texto do cliente que começa com "=" não vira fórmula no Excel do vendedor
 app.escolher = ia({})
 caminho = app.planilha(app.cotar([item("=1+1", "=HYPERLINK(1)")])[0], "teste")
@@ -319,6 +414,19 @@ assert not set(saida.glob("*.xlsx")) - antes                       # a planilha 
 st, h, xlsx = site("/planilha", json.dumps(pedido["itens"]).encode(), tipo="application/json")
 assert st == 200 and xlsx[:2] == b"PK" and "_joao_" in h["Content-Disposition"], (st, xlsx[:200])
 assert load_workbook(io.BytesIO(xlsx)).active["E9"].value == 48.9
+# o que foi escolhido na tela já vale no pedido seguinte; e se não der para guardar, a planilha sai assim mesmo
+ler, app.extrair_itens = app.extrair_itens, lambda blocos: {"itens": [item("", "CORREIA POLY-V")], "observacao": ""}
+app.CFG["estoque_csv"], pasta = shutil.copy(app.BASE / demo, tempfile.mkdtemp()), app.CFG["estoque_csv"]
+app.escolher = ia({1: (["CORREIA POLY-V DO MOTOR"], "")})
+chegou = lambda: json.loads(site("/orcamento", b"correia")[2])["itens"]
+trocado = json.dumps([{**chegou()[0], "produto": "CRR-2040", "tocado": True}]).encode()
+lembrar, app.lembrar = app.lembrar, lambda itens: open(app.BASE)   # erro de disco
+st, _, xlsx = site("/planilha", trocado)
+assert st == 200 and xlsx[:2] == b"PK" and chegou()[0]["produto"] == "TRK-0110", (st, xlsx[:200])
+app.lembrar = lembrar
+assert site("/planilha", trocado)[0] == 200 and veio(chegou()[0]) == ("CRR-2040", "CRR-2040", "")
+shutil.rmtree(Path(app.CFG["estoque_csv"]).parent)
+app.CFG["estoque_csv"], app.extrair_itens = pasta, ler
 assert site("/planilha", b"[]", login=None)[0] == 401
 st, _, msg = site("/planilha", json.dumps([{**pedido["itens"][0], "produto": "SUMIU"}]).encode())
 assert st == 422 and "SUMIU" in msg.decode(), msg
