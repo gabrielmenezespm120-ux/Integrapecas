@@ -49,8 +49,9 @@
   textarea, .conta input, .busca input { font:inherit; color:var(--tinta); background:var(--branco); border:1px solid var(--aco); border-radius:4px; padding:10px 12px; }
   textarea { display:block; width:100%; min-height:96px; }
   ::placeholder { color:var(--aco); opacity:1; }
-  button { width:100%; min-height:52px; margin-top:14px; font:600 17px Barlow, system-ui, sans-serif; color:var(--bt-tx); background:var(--bt); border:2px solid var(--bt); border-radius:4px; cursor:pointer; }
-  button:hover { filter:brightness(1.15); }
+  button, .bt { width:100%; min-height:52px; margin-top:14px; font:600 17px Barlow, system-ui, sans-serif; color:var(--bt-tx); background:var(--bt); border:2px solid var(--bt); border-radius:4px; cursor:pointer; }
+  .bt { display:grid; place-items:center; text-decoration:none; }  /* link com cara de botão: o de pagar, na tela suspensa */
+  button:hover, .bt:hover { filter:brightness(1.15); }
   button:disabled { opacity:.6; cursor:wait; }
   .vazio { color:var(--tinta); background:none; border-color:var(--tinta); }
   .link { width:auto; min-height:48px; margin:0; padding:0; color:inherit; text-align:left; background:none; border:0; text-decoration:underline 2px var(--sinal); text-underline-offset:4px; }

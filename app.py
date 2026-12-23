@@ -8,6 +8,10 @@ Variáveis de ambiente (nunca no código):
   ANTHROPIC_API_KEY       chave da API do Claude
   VENDEDORES              login do site: "joao:senha1,maria:senha2" (sem vírgula nem ":" na senha)
   GERENTES                logins do site que podem atualizar o estoque, ex.: "maria"
+  --- só se cobrar mensalidade pelo Asaas ---
+  ASAAS_ASSINATURA        assinatura deste cliente no Asaas ("sub_..."): o acesso só abre com a mensalidade paga
+                          (vazio = acesso livre: teste, demonstração ou cortesia)
+  ASAAS_TOKEN             só na cópia que recebe os avisos do Asaas: o token do webhook (não é a chave da API)
   --- só se usar o WhatsApp ---
   WHATSAPP_TOKEN          token permanente do app na Meta
   WHATSAPP_PHONE_ID       Phone number ID do número da empresa
@@ -37,7 +41,8 @@ import unicodedata
 import urllib.request
 import uuid
 from collections import Counter, defaultdict
-from datetime import date
+from datetime import date, timedelta
+from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
@@ -566,6 +571,67 @@ def planilha(itens: list[dict], para: str) -> Path:
     return saida
 
 
+# ---------- pagamento (Asaas) ----------
+PAGAMENTOS = BASE.parent / "pagamentos.json"  # um só para todas as cópias do servidor: o Asaas avisa uma, as outras leem
+PAGO = ("RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH", "DUNNING_RECEIVED")  # Pix; cartão e boleto; baixa à mão; negativado que pagou
+TOLERANCIA = 5  # dias depois do vencimento até suspender: dá tempo de o boleto cair
+SUSPENSO = "Acesso suspenso: falta o pagamento da mensalidade. Fale com o gerente."
+_pagamentos_lock = threading.Lock()
+
+
+def carregar_pagamentos() -> dict:
+    """Assinatura de cada cliente → cobrança → como ela está, com os nomes que o Asaas usa."""
+    return json.loads(PAGAMENTOS.read_text(encoding="utf-8")) if PAGAMENTOS.exists() else {}
+
+
+def anotar_pagamento(cobranca: dict):
+    """Guarda como está a mensalidade que o Asaas avisou. Cobrança avulsa (ex.: implantação) não tem assinatura e não conta."""
+    if not cobranca.get("subscription"):
+        return
+    with _pagamentos_lock:
+        tudo = carregar_pagamentos()
+        do_cliente = tudo.setdefault(cobranca["subscription"], {})
+        do_cliente[cobranca["id"]] = {k: cobranca.get(k) for k in ("description", "dueDate", "value", "status", "invoiceUrl")}
+        if cobranca.get("deleted"):
+            del do_cliente[cobranca["id"]]
+        temp = PAGAMENTOS.with_suffix(".novo")
+        temp.write_text(json.dumps(tudo, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(temp, PAGAMENTOS)
+
+
+def mensalidade_pendente() -> dict | None:
+    """None se o acesso está liberado; senão, a mensalidade a pagar ({} se não há nenhuma em aberto)."""
+    assinatura = os.environ.get("ASAAS_ASSINATURA")
+    if not assinatura:
+        return None
+    cobrancas = sorted(carregar_pagamentos().get(assinatura, {}).values(), key=lambda c: c["dueDate"])
+    pagas = [c["dueDate"] for c in cobrancas if c["status"] in PAGO]
+    # shortcut: cada cobrança paga vale um mês (31 dias, o maior deles); guardar o período se um dia houver plano anual
+    if pagas and date.today() <= date.fromisoformat(pagas[-1]) + timedelta(days=31 + TOLERANCIA):
+        return None
+    return next((c for c in cobrancas if c["status"] in ("PENDING", "OVERDUE")), {})
+
+
+def pagina_suspensa(pendente: dict, gerente: bool) -> str:
+    """A tela do orçamento com o aviso no lugar do pedido. Abre sozinha quando o pagamento cai."""
+    if not gerente:
+        cartao = "<h3>Fale com o gerente</h3><p>O link para pagar aparece quando o gerente entra nesta tela.</p>"
+    elif not pendente:
+        cartao = "<h3>Nenhuma mensalidade em aberto</h3><p>Fale com o suporte do FastQuote.</p>"
+    else:
+        valor = f"{pendente['value']:,.2f}".translate(str.maketrans(",.", ".,"))
+        cartao = f"""<h3>Mensalidade de R$ {valor}</h3><p>Vencimento: {date.fromisoformat(pendente["dueDate"]):%d/%m/%Y}</p>
+    <a class="bt" href="{escape(pendente["invoiceUrl"])}" target="_blank" rel="noopener">Pagar agora</a>"""
+    cabecalho = (BASE / "pagina.html").read_text(encoding="utf-8").split("<main")[0]
+    return cabecalho + f"""<main class="wrap">
+  <div id="topo"><h1>Falta o pagamento</h1><p>O acesso abre sozinho assim que o pagamento for confirmado. Pix e cartão liberam na hora; boleto, quando o banco avisar.</p></div>
+  <section class="cartao">{cartao}</section>
+</main>
+<script>setInterval(async () => {{ if ((await fetch(location.origin + "/entrar")).ok) location.reload(); }}, 15000);</script>
+</body>
+</html>"""
+
+
 # ---------- fluxo ----------
 def ler_pedido(blocos: list[dict]) -> tuple[list[dict], list[str]]:
     """Pedido → itens de cotar() e avisos. Sem itens, o motivo vem nos avisos."""
@@ -578,6 +644,9 @@ def processar(msg: dict):
     de = msg["de"]
     try:
         if msg["tipo"] not in ("text", "image", "document", "audio"):
+            return
+        if mensalidade_pendente() is not None:
+            enviar_texto(de, SUSPENSO)
             return
         if msg["tipo"] == "document" and "ESTOQUE" in msg["texto"].upper():
             if not autorizado(de, "NUMEROS_ESTOQUE"):
@@ -641,13 +710,19 @@ class Servidor(BaseHTTPRequestHandler):
             self._responder(200, (BASE / arquivo).read_text(encoding="utf-8"), tipo)
         elif rota != "/entrar":
             self._responder(404, "")
-        elif self._logado():
-            self._responder(200, (BASE / "pagina.html").read_text(encoding="utf-8"), HTML)
+        elif nome := self._logado():
+            pendente = mensalidade_pendente()
+            if pendente is None:
+                self._responder(200, (BASE / "pagina.html").read_text(encoding="utf-8"), HTML)
+            else:
+                self._responder(402, pagina_suspensa(pendente, autorizado(nome, "GERENTES")), HTML)
 
     def do_POST(self):
         rota = urlparse(self.path).path
         if rota in ("/orcamento", "/corrigir", "/planilha", "/estoque"):
             self._site(rota)
+        elif rota == "/pagamento":
+            self._pagamento()
         else:
             self._webhook()
 
@@ -668,6 +743,9 @@ class Servidor(BaseHTTPRequestHandler):
             self._responder(413, "Arquivo grande demais (máximo 25 MB).")
             return
         dados = self.rfile.read(tamanho)
+        if mensalidade_pendente() is not None:
+            self._responder(402, SUSPENSO)
+            return
         arquivo = unquote(self.headers.get("X-Arquivo", ""))
         try:
             if rota == "/estoque":
@@ -710,6 +788,15 @@ class Servidor(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(caminho.read_bytes())
 
+    def _pagamento(self):
+        corpo = self.rfile.read(min(int(self.headers.get("Content-Length", 0)), LIMITE))
+        token = os.environ.get("ASAAS_TOKEN", "")
+        if not token or not hmac.compare_digest(self.headers.get("asaas-access-token", "").encode(), token.encode()):
+            self._responder(403, "")
+            return
+        anotar_pagamento(json.loads(corpo).get("payment") or {})
+        self._responder(200, "ok")  # só depois de gravar: sem o 200 o Asaas manda de novo (e para a fila após 15 falhas seguidas)
+
     def _webhook(self):
         corpo = self.rfile.read(min(int(self.headers.get("Content-Length", 0)), LIMITE))
         if not assinatura_ok(corpo, self.headers.get("X-Hub-Signature-256", ""), os.environ.get("WHATSAPP_APP_SECRET", "")):
@@ -735,4 +822,4 @@ class Servidor(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     porta = int(os.environ.get("PORTA", 8080))
     print(f"Servidor no ar: http://localhost:{porta}")
-    ThreadingHTTPServer(("0.0.0.0", porta), Servidor).serve_forever()
+    ThreadingHTTPServer(("127.0.0.1", porta), Servidor).serve_forever()  # quem atende de fora é o Caddy, com HTTPS: a senha não viaja aberta

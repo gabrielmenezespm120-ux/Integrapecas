@@ -1,5 +1,6 @@
 """Teste local sem WhatsApp e sem gastar API: o Claude é trocado por um extrator falso."""
 import hashlib, hmac, io, json, os, re, shutil, tempfile, threading, time, urllib.error, urllib.request
+from datetime import date, timedelta
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -507,6 +508,64 @@ assert site("/orcamento", b"", tipo="image/png")[0] == 422       # nada enviado
 st, _, msg = site("/orcamento", b"%PDF", tipo="application/zip")
 assert st == 422 and "não suportado" in msg.decode(), msg
 assert site("/estoque", b"x", tipo="text/csv")[0] == 403          # joao não é gerente
+
+# 2c. pagamento: o acesso só abre quando a mensalidade cai, e fecha se a seguinte não cair
+app.PAGAMENTOS = Path(tempfile.mkdtemp()) / "pagamentos.json"
+os.environ.update(ASAAS_ASSINATURA="sub_loja", ASAAS_TOKEN="token-do-asaas")
+rotas = ("/orcamento", "/corrigir", "/planilha", "/estoque")
+
+def asaas(status="", dias=0, cobranca="pay_1", token="token-do-asaas", **mais):
+    """Manda o aviso como o Asaas manda. dias: vencimento contado de hoje; sem status, um aviso que não é de cobrança."""
+    aviso = {"id": "evt_1", "event": "PAYMENT_UPDATED", "campo_novo": 1}
+    if status:
+        aviso["payment"] = {"id": cobranca, "customer": "cus_1", "subscription": "sub_loja", "description": "FastQuote Essencial", "value": 490,
+                            "dueDate": str(date.today() + timedelta(days=dias)), "status": status, "deleted": False,
+                            "invoiceUrl": f"https://www.asaas.com/i/{cobranca}", **mais}
+    try:
+        return urllib.request.urlopen(urllib.request.Request(url + "pagamento", json.dumps(aviso).encode(), {"asaas-access-token": token})).status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+def tela(login="maria:senha2"):
+    st, _, html = site("/entrar", login=login)
+    assert ("Gerar orçamento" in html.decode()) == (st == 200), st
+    return st, html.decode()
+
+ler, app.extrair_itens = app.extrair_itens, lambda blocos: 1 / 0    # suspenso não gasta IA
+assert tela()[0] == 402 and "asaas.com" not in tela()[1]            # nunca pagou, e o Asaas ainda não avisou de nenhuma cobrança
+assert [site(r, b"[]", "maria:senha2")[0] for r in rotas] == [402] * 4
+assert site("/", login=None)[0] == 200 and site("/entrar", login=None)[0] == 401
+assert asaas("RECEIVED", token="outro") == asaas("RECEIVED", token="") == 403 and tela()[0] == 402
+del os.environ["ASAAS_TOKEN"]
+assert asaas("RECEIVED", token="") == 403                           # cópia que não recebe avisos: token vazio não abre
+os.environ["ASAAS_TOKEN"] = "token-do-asaas"
+assert asaas("PENDING", 3) == 200                                   # cobrança criada: continua suspenso, com o link para o gerente pagar
+st, html = tela()
+assert st == 402 and 'href="https://www.asaas.com/i/pay_1"' in html and "R$ 490,00" in html, html[-900:]
+assert (date.today() + timedelta(days=3)).strftime("%d/%m/%Y") in html
+st, html = tela("joao:senha1")                                      # vendedor não vê quanto a empresa paga
+assert st == 402 and "asaas.com" not in html and "490" not in html
+assert asaas("RECEIVED", 3, "pay_2", subscription=None) == asaas("RECEIVED", 3, "pay_3", subscription="sub_outra") == asaas() == 200
+assert tela()[0] == 402                                             # implantação (avulsa), outro cliente e aviso sem cobrança não liberam
+app.enviar_texto, enviar, mandados = lambda para, texto: mandados.append(texto), app.enviar_texto, []
+app.processar({"id": "p1", "de": "5511999990000", "tipo": "text", "texto": "2 filtros", "media_id": None, "mime": "", "arquivo": ""})
+assert len(mandados) == 1 and "mensalidade" in mandados[0], mandados  # no WhatsApp também
+app.enviar_texto, app.extrair_itens = enviar, ler
+for pago in ("RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH", "DUNNING_RECEIVED"):  # Pix; cartão e boleto; baixa à mão; negativado que pagou
+    assert asaas(pago, 3) == asaas(pago, 3) == 200                  # aviso repetido não muda nada
+    assert tela()[0] == tela("joao:senha1")[0] == site("/orcamento", b"2 filtro FLT-1001")[0] == 200, pago
+    assert asaas("REFUNDED", 3) == 200 and tela()[0] == 402, pago   # estornou: fecha
+asaas("RECEIVED", -36)                                              # um mês e 5 dias de tolerância
+asaas("OVERDUE", -5, "pay_4")
+assert tela()[0] == 200
+asaas("RECEIVED", -37)
+st, html = tela()
+assert st == 402 and "/i/pay_4" in html and "/i/pay_1" not in html  # passou da tolerância: mostra a que falta pagar
+asaas("OVERDUE", -5, "pay_4", deleted=True)
+assert tela()[0] == 402 and "asaas.com" not in tela()[1]            # cobrança apagada no Asaas não fica na tela
+asaas("RECEIVED", -5, "pay_5")
+assert tela()[0] == 200 and set(json.loads(app.PAGAMENTOS.read_text(encoding="utf-8"))) == {"sub_loja", "sub_outra"}
+del os.environ["ASAAS_ASSINATURA"], os.environ["ASAAS_TOKEN"]
 for f in set(saida.glob("*.xlsx")) - antes:
     f.unlink()
 srv.shutdown()
