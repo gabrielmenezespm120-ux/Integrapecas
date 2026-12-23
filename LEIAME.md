@@ -76,7 +76,7 @@ WantedBy=multi-user.target
 ## Mensalidade: o acesso só abre com o pagamento (Asaas)
 O cliente paga por Pix, boleto ou cartão numa cobrança do Asaas; o Asaas avisa a cópia `site` (`/pagamento`), que anota em `/srv/fastquote/pagamentos.json`, e a cópia daquele cliente abre sozinha. Sem pagar, quem entra vê "Falta o pagamento" (o gerente, com o valor e o link; o vendedor, só o aviso), o WhatsApp responde que está suspenso e nada gasta IA.
 - **Abre** quando o Asaas confirma: Pix e cartão na hora, boleto quando o banco avisa. No cartão, o dinheiro só cai na conta uns 32 dias depois.
-- **Fecha** 5 dias depois do vencimento da mensalidade seguinte, se ela não cair (`TOLERANCIA`, no `app.py`; depois de mês curto, até 8 dias), ou na hora em que um pagamento é estornado.
+- **Fecha** 5 dias depois do vencimento da mensalidade seguinte, se ela não cair (`TOLERANCIA`, no `app.py`; depois de mês curto, até 8 dias), ou na hora em que um pagamento é estornado. Nesses 5 dias a tela não avisa nada: quem lembra o cliente do vencimento é o Asaas, por e-mail e SMS.
 - **Só conta a cobrança da assinatura:** a implantação, cobrada à parte, não abre o acesso.
 - **Liberar à mão:** marcar a cobrança como recebida em dinheiro no Asaas. **Sem cobrança** (piloto, cortesia): deixar `ASAAS_ASSINATURA` vazia.
 
@@ -99,7 +99,7 @@ Site fora do ar: o Asaas tenta de novo, e depois de 15 falhas seguidas para e av
 ## Custos
 - Claude: Opus 5.5 com esforço baixo; cerca de R$ 0,10–0,30 por pedido (estimativa, medir com pedidos reais). Pedido de 20 itens sem código: uns R$ 0,25 a mais, pela segunda pergunta; com código, uns R$ 0,04.
 - VPS, domínio e backup.
-- Asaas: sem mensalidade; R$ 2,15 por Pix ou boleto recebido (metade nos 3 primeiros meses), cartão R$ 0,49 + 2,99%, nota fiscal R$ 0,49 (página de preços, 23/12/2026).
+- Asaas: sem mensalidade; R$ 2,15 por Pix ou boleto recebido (metade nos 3 primeiros meses), cartão R$ 0,49 + 2,99%, avisos de vencimento por e-mail e SMS R$ 0,99 por cobrança paga (dá para desligar no cadastro do cliente), nota fiscal R$ 0,49 (página de preços, 23/12/2026).
 - WhatsApp (só se usar): respostas dentro da janela de 24 h aberta pelo vendedor. Conferir a tabela atual da Meta.
 
 ## Limites conhecidos
