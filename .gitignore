@@ -6,3 +6,5 @@ saida/
 *.anterior.csv
 teste_ia/rodadas/
 escolhas.json
+pedidos.json
+dados/

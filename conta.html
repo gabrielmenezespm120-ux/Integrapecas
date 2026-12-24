@@ -1,0 +1,44 @@
+<!-- As duas telas de antes do sistema. O servidor põe o cabeçalho e a aparência da pagina.html (tela_de_conta, no app.py) -->
+<main id="entrar" class="wrap conta-nova">
+  <h1>Entrar</h1>
+  <form class="cartao">
+    <label class="campo">E-mail <input name="email" type="email" autocomplete="username" required></label>
+    <label class="campo">Senha <input name="senha" type="password" autocomplete="current-password" required></label>
+    <button>Entrar</button>
+    <div class="aviso" aria-live="polite"></div>
+  </form>
+  <p>Ainda não tem conta? <a class="link" href="/criar-conta">Criar conta</a></p>
+  <p>Esqueceu a senha? Vendedor: peça ao gerente da loja. Gerente: fale com o suporte do FastQuote.</p>
+</main>
+
+<main id="criar-conta" class="wrap conta-nova">
+  <h1>Criar conta</h1>
+  <p>O acesso abre assim que o pagamento da primeira mensalidade for confirmado: Pix e cartão, na hora; boleto, quando o banco avisar.</p>
+  <form class="cartao">
+    <label class="campo">Nome da empresa <input name="empresa" autocomplete="organization" required></label>
+    <label class="campo">CNPJ ou CPF <input name="documento" autocomplete="off" required></label>
+    <label class="campo">Seu nome <input name="nome" autocomplete="name" required></label>
+    <label class="campo">E-mail <input name="email" type="email" autocomplete="username" required></label>
+    <label class="campo">Celular com DDD (para o aviso da cobrança; pode ficar em branco) <input name="celular" type="tel" autocomplete="tel-national"></label>
+    <label class="campo">Senha, com 8 caracteres ou mais <input name="senha" type="password" autocomplete="new-password" minlength="8" required></label>
+    <fieldset><legend>Plano</legend><!-- planos --></fieldset>
+    <button>Criar conta e ver o pagamento</button>
+    <div class="aviso" aria-live="polite"></div>
+  </form>
+  <p>Já tem conta? <a class="link" href="/entrar">Entrar</a></p>
+</main>
+
+<script>
+  const ficha = document.querySelector("form"), aviso = document.querySelector(".aviso");
+  const plano = new URLSearchParams(location.search).get("plano");  // veio do botão de um plano, na entrada do site
+  for (const p of ficha.querySelectorAll("[name=plano]")) p.checked = p.value === plano;
+  ficha.onsubmit = async e => {
+    e.preventDefault();
+    const botao = ficha.querySelector("button");
+    botao.disabled = true; aviso.textContent = "";
+    const r = await fetch(location.pathname, { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(ficha))) }).catch(() => null);
+    if (r?.ok) return location.assign("/entrar");
+    aviso.replaceChildren(Object.assign(document.createElement("div"), { className: "er", textContent: r ? await r.text() : "Sem conexão com o servidor. Tente de novo." }));
+    botao.disabled = false;
+  };
+</script>

@@ -46,7 +46,7 @@
   #zona strong { display:block; margin-bottom:6px; font-size:26px; color:var(--tinta); overflow-wrap:anywhere; }
   #zona.ativa { border:2px solid var(--tinta); box-shadow:6px 6px 0 var(--sinal); }
   #envio label { display:block; margin:16px 0 6px; font-weight:500; }
-  textarea, .conta input, .busca input { font:inherit; color:var(--tinta); background:var(--branco); border:1px solid var(--aco); border-radius:4px; padding:10px 12px; }
+  textarea, .conta input, .busca input, .campo input { font:inherit; color:var(--tinta); background:var(--branco); border:1px solid var(--aco); border-radius:4px; padding:10px 12px; }
   textarea { display:block; width:100%; min-height:96px; }
   ::placeholder { color:var(--aco); opacity:1; }
   button, .bt { width:100%; min-height:52px; margin-top:14px; font:600 17px Barlow, system-ui, sans-serif; color:var(--bt-tx); background:var(--bt); border:2px solid var(--bt); border-radius:4px; cursor:pointer; }
@@ -55,11 +55,36 @@
   button:disabled { opacity:.6; cursor:wait; }
   .vazio { color:var(--tinta); background:none; border-color:var(--tinta); }
   .link { width:auto; min-height:48px; margin:0; padding:0; color:inherit; text-align:left; background:none; border:0; text-decoration:underline 2px var(--sinal); text-underline-offset:4px; }
+  .campo { display:block; margin-top:16px; font-weight:500; }
+  .campo input { display:block; width:100%; height:52px; margin-top:6px; }
   .ok, .er { margin-top:12px; font-weight:600; } .ok { color:var(--ok); } .er { color:var(--erro); }
 
-  #gerente { margin-top:32px; padding:18px 0; border-top:1px solid var(--linha); }
+  /* o que chegou pelo WhatsApp: uma linha por cliente; tocar abre o orçamento pronto */
+  #pedidos { margin-bottom:40px; }
+  #lista { max-height:340px; margin:14px 0 0; padding:0; overflow:auto; list-style:none; border-top:1px solid var(--linha); }
+  #lista li { display:flex; gap:16px; align-items:center; border-bottom:1px solid var(--linha); }
+  #lista li:has([aria-current=true]) { box-shadow:inset 5px 0 0 var(--sinal); }
+  #lista .abrir { flex:1; min-width:0; display:grid; grid-template-columns:1fr auto; gap:0 14px; align-items:center; line-height:1.4; margin:0; padding:10px 14px; text-align:left; font-weight:400; color:inherit; background:none; border:0; border-radius:0; outline-offset:-3px; }
+  #lista .abrir:hover { background:var(--lado); }
+  #lista b { font-weight:600; overflow-wrap:anywhere; }
+  #lista small { font-size:15px; color:var(--aco); }
+  #lista .chip { grid-area:1 / 2 / 3 / 3; }
+  #lista .link { flex:none; padding-right:4px; font-weight:500; }
+
+  /* entrar e criar conta (conta.html) */
+  main.conta-nova { display:block; max-width:560px; }
+  .conta-nova h1 { margin-bottom:20px; }
+  .conta-nova .campo:first-child { margin-top:0; }
+  .conta-nova fieldset { margin-top:16px; padding:0; background:none; border:0; }
+
+  #gerente { margin-top:32px; }
+  #gerente details { padding:18px 0; border-top:1px solid var(--linha); }
   #gerente summary { display:flex; justify-content:space-between; gap:16px; font-weight:600; cursor:pointer; list-style:none; }
-  #gerente summary::after { content:"+"; font:700 24px/1 "Barlow Condensed", sans-serif; } #gerente[open] summary::after { content:"–"; }
+  #gerente summary::after { content:"+"; font:700 24px/1 "Barlow Condensed", sans-serif; } #gerente [open] summary::after { content:"–"; }
+  #gerente ul { margin:0; padding:0; list-style:none; }
+  #gerente li { display:flex; justify-content:space-between; gap:16px; align-items:center; padding:8px 0; border-bottom:1px solid var(--linha); overflow-wrap:anywhere; }
+  #gerente small { display:block; font-size:15px; color:var(--aco); }
+  #gerente > p { padding-top:12px; color:var(--aco); border-top:1px solid var(--linha); } #sair { color:var(--tinta); }
   input[type=file] { margin-top:14px; max-width:100%; font:inherit; }
 
   /* o orçamento: o que precisa de atenção e a tabela com o que vai na planilha */
@@ -128,15 +153,16 @@
     .cod, .qtd { font-size:15px; font-weight:400; color:var(--aco); }
     .qtd::before { content:"Qtd "; }
     .total, #faltam { margin-left:0; margin-right:0; }
+    #lista .abrir { grid-template-columns:1fr; } #lista .chip { grid-area:auto; justify-self:start; margin-top:4px; }
   }
   @media (min-width: 600px) { .wrap { padding-left:24px; padding-right:24px; } .cartao { padding:24px; } dialog { max-height:calc(100dvh - 104px); margin-top:80px; padding:24px 24px 0; } dialog > button { margin-bottom:24px; } }
   @media (min-width: 900px) {
-    main { display:grid; grid-template:"topo envio" auto "gerente envio" 1fr "resultado resultado" auto / 1fr 1fr; column-gap:56px; padding-top:56px; }
-    #topo { grid-area:topo; } #envio { grid-area:envio; } #gerente { grid-area:gerente; align-self:start; } #resultado { grid-area:resultado; min-width:0; }
+    main { display:grid; grid-template:"pedidos pedidos" auto "topo envio" auto "gerente envio" 1fr "resultado resultado" auto / 1fr 1fr; column-gap:56px; padding-top:56px; }
+    #pedidos { grid-area:pedidos; } #topo { grid-area:topo; } #envio { grid-area:envio; } #gerente { grid-area:gerente; align-self:start; } #resultado { grid-area:resultado; min-width:0; }
   }
   @media (min-width: 1040px) {  /* no computador, a tabela fica à vista enquanto o vendedor responde ao lado */
     #resultado { display:flex; flex-wrap:wrap; background:var(--branco); border:1px solid var(--linha); border-radius:8px; }
-    h2 { flex:0 0 100%; padding:20px 28px; border-bottom:1px solid var(--linha); }
+    #resultado h2 { flex:0 0 100%; padding:20px 28px; border-bottom:1px solid var(--linha); }
     #quadro { flex:1; min-width:0; align-self:flex-start; position:sticky; top:64px; margin:0; padding:24px 28px 28px; border:0; background:none; }
     #atencao { order:1; flex:0 0 420px; padding:0 24px 28px; background:var(--lado); border-left:1px solid var(--linha); border-radius:0 0 7px 0; }
   }
@@ -157,9 +183,15 @@
   </div>
 </header>
 <main class="wrap">
+  <section class="cartao" id="pedidos" hidden>
+    <h2 id="chegaram" aria-live="polite"></h2>
+    <ul id="lista"></ul>
+    <div id="statusPedidos" aria-live="polite"></div>
+  </section>
+
   <div id="topo">
     <h1>Novo orçamento</h1>
-    <p>Mande o pedido do jeito que o cliente enviou. A planilha sai no modelo da sua empresa, com preço e estoque.</p>
+    <p>Mande o pedido do jeito que o cliente enviou. O orçamento sai com preço e estoque, para colar no WhatsApp ou em planilha.</p>
   </div>
 
   <section class="cartao" id="envio">
@@ -190,17 +222,34 @@
       <button class="link" id="adicionar">Adicionar item que faltou</button>
       <p class="total">Total <span id="total"></span></p>
       <p id="faltam" aria-live="polite"></p>
-      <button id="baixar">Baixar planilha</button>
-      <div id="statusBaixar" aria-live="polite"></div>
+      <button id="copiar">Copiar para o WhatsApp</button>
+      <button class="vazio" id="baixar">Baixar planilha</button>
+      <div id="statusSaida" aria-live="polite"></div>
     </div>
   </section>
 
-  <details id="gerente">
-    <summary>Atualizar estoque e preços (só gerente)</summary>
-    <input id="estoque" type="file" accept=".xlsx,.csv" aria-label="Relatório de estoque">
-    <button class="vazio" id="enviarEstoque">Enviar relatório de estoque</button>
-    <div id="statusEstoque" aria-live="polite"></div>
-  </details>
+  <div id="gerente">
+    <details id="abaEstoque" hidden>
+      <summary>Atualizar estoque e preços</summary>
+      <p>O relatório do seu sistema, em Excel ou CSV, com as colunas código, descrição, preço e estoque na primeira linha.</p>
+      <input id="estoque" type="file" accept=".xlsx,.csv" aria-label="Relatório de estoque">
+      <button class="vazio" id="enviarEstoque">Enviar relatório de estoque</button>
+      <div id="statusEstoque" aria-live="polite"></div>
+    </details>
+    <details id="abaEquipe" hidden>
+      <summary>Vendedores</summary>
+      <p id="vagas"></p>
+      <ul id="vendedores"></ul>
+      <form id="novoVendedor">
+        <label class="campo">Nome <input name="nome" autocomplete="off" required></label>
+        <label class="campo">E-mail com que ele entra <input name="email" type="email" autocomplete="off" required></label>
+        <label class="campo">Senha, com 8 caracteres ou mais <input name="senha" autocomplete="off" minlength="8" required></label>
+        <button class="vazio">Adicionar vendedor</button>
+      </form>
+      <div id="statusEquipe" aria-live="polite"></div>
+    </details>
+    <p><span id="eu"></span> <button class="link" id="sair" onclick="fetch('/sair', { method: 'POST' }).then(() => location.assign('/'))">Sair</button></p>
+  </div>
 </main>
 <dialog id="janela" aria-label="Corrigir item"></dialog>
 <script>
@@ -212,7 +261,10 @@ const quantidade = item => isNaN(item.quantidade) ? "?" : item.quantidade.toLoca
 const pedido = item => item.corrigido || `${item.codigo} ${item.descricao}`.trim();  // o que o cliente pediu, ou o que o vendedor digitou no lugar
 const produto = item => item.opcoes.find(o => o.codigo === item.produto);  // como está no cadastro
 const fora = item => item.produto === false;  // tirado do orçamento; null é sem preço
+const telefone = n => n.replace(/^55(\d\d)(\d{4,5})(\d{4})$/, "($1) $2-$3");
+const quem = p => p.nome || telefone(p.numero) || "Cliente sem nome";
 let arquivo = null, itens = [], lado = new Map(), grupo = 0;  // lado: o que aparece de cada item ao lado da tabela
+let aberto = null, chegou = "";  // o pedido do WhatsApp que está na tela, e a lista como veio do servidor
 
 function escolher(f) {
   arquivo = f || null;
@@ -231,8 +283,7 @@ document.onpaste = e => {
 };
 
 async function enviar(rota, corpo, tipo, nome) {
-  // origin sem usuário:senha: o fetch recusa endereço com credenciais (ex.: http://joao:senha@servidor/)
-  return fetch(location.origin + rota, { method: "POST", body: corpo,
+  return fetch(rota, { method: "POST", body: corpo,
     headers: { "Content-Type": tipo || "application/octet-stream", "X-Arquivo": encodeURIComponent(nome || "") } });
 }
 
@@ -252,7 +303,7 @@ function situacao(item) {
 
 // a tabela é o que vai na planilha: refeita a cada toque, com a linha do item que mudou piscando. Tocar na linha abre a janela de corrigir
 function desenhar(mudou) {
-  if (mudou) $("statusBaixar").replaceChildren();  // a planilha que ele já baixou ficou velha
+  if (mudou) $("statusSaida").replaceChildren();  // o que ele já copiou ou baixou ficou velho
   const contas = itens.map(i => i.quantidade * (produto(i)?.valor ?? NaN));  // NaN: sem preço, ou quantidade que não é número
   $("linhas").replaceChildren(...itens.map((i, n) => {
     const p = produto(i), [classe, texto] = situacao(i);
@@ -265,8 +316,8 @@ function desenhar(mudou) {
   }));
   $("total").textContent = reais(contas.reduce((soma, c) => soma + (c || 0), 0));
   const vao = itens.filter(i => !fora(i)), n = vao.filter(i => produto(i)?.valor == null).length;
-  $("faltam").textContent = n ? `${quantos(n)} sem preço na planilha.` : "";
-  $("resumo").textContent = `Pedido com ${quantos(vao.length)}`;
+  $("faltam").textContent = n ? `${quantos(n)} sem preço no orçamento.` : "";
+  $("resumo").textContent = `Pedido ${aberto ? `de ${quem(aberto)} ` : ""}com ${quantos(vao.length)}`;
 }
 
 const dados = (item, o) => el("small", {}, el("b", { textContent: o.valor == null ? "Sem preço no cadastro" : reais(o.valor) }), ` · estoque ${o.estoque || "?"} · `,
@@ -299,7 +350,7 @@ function aoLado(item) {
   const o = produto(item), certo = o || item.tocado;
   return el("fieldset", { className: certo ? "certo" : "" }, el("legend", { textContent: pedido(item) }), el("div", { className: "resumo" },
     el("span", { className: certo ? "" : "duvida" }, ...o ? [`${quantidade(item)} ${item.unidade} × ${o.descricao}`, dados(item, o)]
-      : [fora(item) ? "Fora do orçamento" : certo ? "Sem preço na planilha" : item.duvida]),
+      : [fora(item) ? "Fora do orçamento" : certo ? "Sem preço no orçamento" : item.duvida]),
     el("button", { className: "link", textContent: "Corrigir", onclick: () => corrigir(item) })));
 }
 
@@ -353,10 +404,13 @@ $("adicionar").onclick = () => {
   corrigir(item);
 };
 
-function mostrarPedido({ itens: lidos, avisos }) {
-  itens = lidos;
+function mostrarPedido(lido) {
+  const avisos = lido.avisos;
+  itens = lido.itens;
+  aberto = lido.id ? lido : null;
+  desenharLista();
   const duvidas = itens.filter(i => i.duvida), achados = itens.filter(i => !i.duvida && !i.cadastro);
-  for (const i of itens) if (i.cadastro) i.opcoes = [i.cadastro];  // achado pelo código: a única opção é ele mesmo
+  for (const i of itens) if (i.cadastro && !i.opcoes.length) i.opcoes = [i.cadastro];  // achado pelo código: a única opção é ele mesmo
   lado = new Map([...duvidas, ...achados].map(i => [i, aoLado(i)]));
   $("pendentes").textContent = `Precisa de atenção (${duvidas.length})`;
   $("perguntas").replaceChildren(...duvidas.map(i => lado.get(i)));
@@ -366,32 +420,93 @@ function mostrarPedido({ itens: lidos, avisos }) {
   $("avisos").replaceChildren(...avisos.map(a => el("li", { textContent: a })));
   $("conferir").hidden = !avisos.length;
   $("atencao").hidden = !duvidas.length && !achados.length && !avisos.length;
-  $("statusBaixar").replaceChildren();
+  $("statusSaida").replaceChildren();
   desenhar();
   $("resultado").hidden = false;
   $("resumo").focus({ preventScroll: true });
   $("resultado").scrollIntoView();
-  if (!duvidas.length && !achados.length) baixar();  // tudo achado pelo código: a planilha já desce sozinha
+  if (!aberto && !duvidas.length && !achados.length) baixar();  // tudo achado pelo código: a planilha já desce sozinha
 }
 
-async function baixar() {
-  const vao = itens.filter(i => !fora(i)), errado = vao.find(i => isNaN(i.quantidade));
+// o que está na tabela → o orçamento pronto, em texto ou planilha. O servidor anota quem fez, se o pedido veio do WhatsApp
+async function montar(rota) {
+  const r = await enviar(`${rota}?pedido=${aberto?.id ?? ""}`, JSON.stringify(itens.filter(i => !fora(i))), "application/json")
+    .catch(() => { throw Error("Sem conexão com o servidor. Tente de novo."); });
+  if (!r.ok) throw Error(await r.text());
+  return r;
+}
+
+async function entregar(botao, fazer, pronto) {
+  const errado = itens.find(i => !fora(i) && isNaN(i.quantidade));
   if (errado) return corrigir(errado);  // a janela abre com o aviso na quantidade
-  const botao = $("baixar");
   botao.disabled = true;
   try {
-    const r = await enviar("/planilha", JSON.stringify(vao), "application/json");
-    if (!r.ok) return mostrar($("statusBaixar"), "er", await r.text());
-    const nome = (r.headers.get("Content-Disposition") || "").match(/filename="(.+)"/)?.[1] || "orcamento.xlsx";
-    el("a", { href: URL.createObjectURL(await r.blob()), download: nome }).click();
-    mostrar($("statusBaixar"), "ok", "Planilha baixada. Confira antes de enviar ao cliente.");
+    await fazer();
+    mostrar($("statusSaida"), "ok", pronto);
+    if (aberto) listar();
   } catch (e) {
-    mostrar($("statusBaixar"), "er", "Sem conexão com o servidor. Tente de novo.");
+    mostrar($("statusSaida"), "er", e instanceof DOMException ? "O navegador não deixou copiar. Toque de novo no botão." : e.message);
   } finally {
     botao.disabled = false;
   }
 }
+
+const baixar = () => entregar($("baixar"), async () => {
+  const r = await montar("/planilha");
+  const nome = (r.headers.get("Content-Disposition") || "").match(/filename="(.+)"/)?.[1] || "orcamento.xlsx";
+  el("a", { href: URL.createObjectURL(await r.blob()), download: nome }).click();
+}, "Planilha baixada. Confira antes de enviar ao cliente.");
 $("baixar").onclick = baixar;
+
+$("copiar").onclick = () => entregar($("copiar"), () => {
+  const texto = montar("/texto").then(async r => new Blob([await r.text()], { type: "text/plain" }));
+  // a cópia começa já no toque, com o texto a caminho: o iPhone recusa se ela só começar depois da resposta
+  return Promise.all([texto, navigator.clipboard.write([new ClipboardItem({ "text/plain": texto })])]);
+}, aberto ? `Copiado. Cole na conversa de ${quem(aberto)}.` : "Copiado. Cole na conversa do cliente.");
+
+// os pedidos que os clientes mandaram pelo WhatsApp: a lista se atualiza sozinha, e a aba mostra quantos esperam
+async function listar() {
+  const r = await fetch("/pedidos").catch(() => null);
+  const veio = r?.ok ? await r.text() : chegou;  // sem conexão, fica a que está
+  if (veio === chegou) return;
+  chegou = veio;
+  desenharLista();
+}
+
+function desenharLista() {
+  const pedidos = JSON.parse(chegou || "[]").sort((a, b) => !!a.feito - !!b.feito), esperam = pedidos.filter(p => !p.feito).length;
+  document.title = esperam ? `(${esperam}) FastQuote` : "FastQuote";
+  $("pedidos").hidden = !pedidos.length;
+  $("chegaram").textContent = `Pedidos do WhatsApp${esperam ? ` (${esperam})` : ""}`;
+  $("statusPedidos").replaceChildren();
+  const foco = document.activeElement?.id;
+  $("lista").replaceChildren(...pedidos.map(p => {
+    const dia = new Date(p.hora * 1000), hoje = dia.toDateString() === new Date().toDateString();
+    const quando = dia.toLocaleString("pt-BR", { ...hoje ? {} : { day: "2-digit", month: "2-digit" }, hour: "2-digit", minute: "2-digit" });
+    const [classe, texto] = p.feito ? ["", `feito por ${p.feito}`] : !p.itens ? ["ver", "não consegui ler"]
+      : p.duvidas || p.avisos.length ? ["falta", `${quantos(p.itens)}, conferir`] : ["tem", `${quantos(p.itens)}, pronto`];
+    return el("li", {}, el("button", { id: `p${p.id}`, className: "abrir", ariaCurrent: p.id === aberto?.id, onclick: () => abrir(p) },
+        el("b", { textContent: quem(p) }), el("small", { textContent: [p.nome && telefone(p.numero), quando].filter(Boolean).join(" · ") }),
+        el("span", { className: `chip ${classe}`, textContent: texto })),
+      ...p.feito ? [] : [el("button", { className: "link", textContent: "Já resolvi", ariaLabel: `Já resolvi o pedido de ${quem(p)}`, onclick: () => resolver(p) })]);
+  }));
+  if (foco) $(foco)?.focus({ preventScroll: true });
+}
+
+async function abrir(p) {
+  const r = await fetch(`/pedidos?pedido=${p.id}`).catch(() => null);
+  if (r?.ok) mostrarPedido(await r.json());
+  else mostrar($("statusPedidos"), "er", r ? "Este pedido já saiu da lista." : "Sem conexão com o servidor. Tente de novo.");
+}
+
+async function resolver(p) {
+  const r = await enviar(`/pedidos?pedido=${p.id}`).catch(() => null);
+  if (!r?.ok) return mostrar($("statusPedidos"), "er", "Não deu certo. Tente de novo.");
+  await listar();
+  $(`p${p.id}`)?.focus({ preventScroll: true });
+}
+listar();
+setInterval(listar, 20000);
 
 $("gerar").onclick = async () => {
   const texto = $("texto").value.trim();
@@ -419,10 +534,42 @@ $("enviarEstoque").onclick = async () => {
   try {
     const r = await enviar("/estoque", f, f.type, f.name);
     mostrar($("statusEstoque"), r.ok ? "ok" : "er", await r.text());
+    if (r.ok) $("estoque").value = "";
   } catch (e) {
     mostrar($("statusEstoque"), "er", "Sem conexão com o servidor. Tente de novo.");
   } finally { botao.disabled = false; }
 };
+
+// quem entrou: só o gerente mexe no estoque e nos vendedores. Conta nova começa pelo estoque
+async function verEquipe() {
+  const r = await fetch("/equipe").catch(() => null);
+  if (!r?.ok) return;
+  const loja = await r.json();
+  $("eu").textContent = `${loja.nome}, ${loja.empresa}.`;
+  $("abaEstoque").hidden = $("abaEquipe").hidden = !loja.gerente;
+  if (!loja.estoque) {
+    $("abaEstoque").open = true;
+    mostrar($("statusEstoque"), "er", "Comece por aqui: sem esse relatório não há preço para o orçamento.");
+  }
+  $("vagas").textContent = loja.limite ? `${loja.vendedores.length} de ${loja.limite} do seu plano.` : "";
+  $("vendedores").replaceChildren(...loja.vendedores.map(v => el("li", {}, el("span", {}, v.nome, el("small", { textContent: v.email })),
+    el("button", { className: "link", textContent: "Tirar", ariaLabel: `Tirar ${v.nome}`,
+                   onclick: () => confirm(`Tirar ${v.nome}? Esse login para de funcionar na hora.`) && mudarEquipe({ email: v.email, tirar: true }, `${v.nome} não entra mais.`) }))));
+}
+
+async function mudarEquipe(dados, pronto) {
+  const r = await enviar("/equipe", JSON.stringify(dados), "application/json").catch(() => null);
+  mostrar($("statusEquipe"), r?.ok ? "ok" : "er", r?.ok ? pronto : r ? await r.text() : "Sem conexão com o servidor. Tente de novo.");
+  if (r?.ok) verEquipe();
+  return r?.ok;
+}
+
+$("novoVendedor").onsubmit = async e => {
+  e.preventDefault();
+  const dados = Object.fromEntries(new FormData(e.target));
+  if (await mudarEquipe(dados, `${dados.nome} já pode entrar com esse e-mail e essa senha.`)) e.target.reset();
+};
+verEquipe();
 </script>
 </body>
 </html>

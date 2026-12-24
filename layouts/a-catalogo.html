@@ -193,7 +193,7 @@
   .meio table.orc { font-size: 15px; }
   .soma { display: flex; justify-content: space-between; margin: 16px 8px 0; font: 700 32px/1.1 "Barlow Condensed", sans-serif; }
   .falta { margin: 4px 8px 16px; color: var(--alerta); font-weight: 500; }
-  .meio .bt { display: block; text-align: center; }
+  .meio .bt { display: block; text-align: center; } .meio .bt + .bt { margin-top: 14px; }
   .direita { border-left: 1px solid var(--linha); padding: 24px; background: #F7F9FA; line-height: 1.35; }
   .direita h4 { margin: 0 0 12px; font: 700 24px/1.1 "Barlow Condensed", sans-serif; }
   .conf { background: var(--branco); border: 1px solid var(--linha); border-left: 4px solid var(--erro); padding: 14px; font-size: 16px; }
@@ -592,8 +592,8 @@
 
   <section class="bloco" id="sistema" style="background:var(--branco);border-top:1px solid var(--linha);border-bottom:1px solid var(--linha)">
     <div class="wrap">
-      <div class="titulo"><h2>Por dentro do sistema</h2><p>O vendedor vê o orçamento inteiro antes de baixar e corrige qualquer item com um toque. O que precisa de resposta fica separado, e o total muda na hora.</p></div>
-      <div class="tela" role="img" aria-label="Tela do sistema: a tabela com o pedido inteiro, em que se toca em um item para corrigir, o total e o botão Baixar planilha; ao lado, a pergunta do item em dúvida, com as opções para tocar">
+      <div class="titulo"><h2>Por dentro do sistema</h2><p>O vendedor vê o orçamento inteiro antes de enviar e corrige qualquer item com um toque. O que precisa de resposta fica separado, e o total muda na hora.</p></div>
+      <div class="tela" role="img" aria-label="Tela do sistema: a tabela com o pedido inteiro, em que se toca em um item para corrigir, o total e os botões Copiar para o WhatsApp e Baixar planilha; ao lado, a pergunta do item em dúvida, com as opções para tocar">
         <div class="topo"><i></i><i></i><i></i><span style="margin-left:8px">fastquote.com.br/entrar</span></div>
         <div class="corpo">
           <div class="meio">
@@ -611,8 +611,9 @@
             </table>
             <u>Adicionar item que faltou</u>
             <div class="soma"><span>Total</span><span>R$ 1.148,10</span></div>
-            <div class="falta">1 item sem preço na planilha.</div>
-            <span class="bt bt-cheio">Baixar planilha</span>
+            <div class="falta">1 item sem preço no orçamento.</div>
+            <span class="bt bt-cheio">Copiar para o WhatsApp</span>
+            <span class="bt bt-vazio">Baixar planilha</span>
           </div>
           <div class="direita">
             <h4>Precisa de atenção (1)</h4>
@@ -632,8 +633,8 @@
     <div class="wrap">
       <div class="titulo"><h2>Planos por tamanho de equipe</h2><p>Valores de exemplo para o layout. Implantação cobrada uma vez, com o modelo da sua planilha e a primeira tabela de preços configurados.</p></div>
       <div class="planos">
-        <div class="plano"><h3>Essencial</h3><div class="preco">R$ 490<small> /mês</small></div><span style="color:var(--aco)">Para começar com a equipe pequena</span><ul><li><b>Até 3</b> vendedores</li><li><b>300</b> orçamentos por mês</li></ul><a class="bt bt-vazio" href="#contato">Falar com a gente</a></div>
-        <div class="plano destaque"><h3>Profissional</h3><div class="preco">R$ 890<small> /mês</small></div><span style="color:var(--aco)">Para quem faz orçamento o dia inteiro</span><ul><li><b>Até 10</b> vendedores</li><li><b>1.000</b> orçamentos por mês</li></ul><a class="bt bt-cheio" href="#contato">Pedir demonstração</a></div>
+        <div class="plano"><h3>Essencial</h3><div class="preco">R$ 490<small> /mês</small></div><span style="color:var(--aco)">Para começar com a equipe pequena</span><ul><li><b>Até 3</b> vendedores</li><li><b>300</b> orçamentos por mês</li></ul><a class="bt bt-vazio" href="/criar-conta?plano=Essencial">Criar conta</a></div>
+        <div class="plano destaque"><h3>Profissional</h3><div class="preco">R$ 890<small> /mês</small></div><span style="color:var(--aco)">Para quem faz orçamento o dia inteiro</span><ul><li><b>Até 10</b> vendedores</li><li><b>1.000</b> orçamentos por mês</li></ul><a class="bt bt-cheio" href="/criar-conta?plano=Profissional">Criar conta</a></div>
         <div class="plano"><h3>Avançado</h3><div class="preco">Sob consulta</div><span style="color:var(--aco)">Para equipe grande</span><ul><li>Vendedores <b>ilimitados</b></li><li>Volume e atendimento <b>combinados</b> com você</li></ul><a class="bt bt-vazio" href="#contato">Falar com a gente</a></div>
       </div>
       <p class="nota">Em todos os planos: busca pelo código e pelo nome, planilha no seu modelo, estoque atualizado por vocês e suporte por WhatsApp. Mensalidade no Pix, boleto ou cartão: o acesso abre quando o pagamento é confirmado.</p>
