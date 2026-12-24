@@ -35,6 +35,13 @@ Negócio próprio do usuário (fora do emprego atual): vender a lojas e distribu
 4. **Planos e contador de uso** (Essencial / Profissional / Avançado; franquia de orçamentos e de itens pesquisados).
 5. Piloto com 1–2 distribuidoras medindo acerto, minutos economizados e custo por pedido.
 
+## Antes de publicar: segurança (pedido do usuário em 24/12/2026)
+Ele quer a segurança muito bem feita, sem vazamento de dados dos clientes. **Quando ele falar em publicar, colocar no ar ou contratar servidor, lembrar disto antes de qualquer passo:**
+1. **Instalar o plugin `claude-security`** (oficial, `anthropics/claude-plugins-official`) e rodar o scan no FastQuote. Baixar a versão atual e escanear de novo com o SkillSpector. Em 24/12/2026 a 0.13.1 deu risco alto; os alertas abertos combinavam com a função dele, mas o código não foi lido todo. Mostrar o resultado e pedir o ok. Gasta muitos tokens.
+2. Corrigir o que o scan achar, rodar `teste.py` e escanear de novo.
+3. Conferir à mão: um cliente nunca vê dado de outro; só HTTPS (o login é HTTP Basic); senhas fortes e limite de tentativas; chaves fora do repositório e do histórico do git; `/pagamento` só aceita aviso verdadeiro do Asaas; limite e validação dos arquivos enviados; logs sem dados de cliente; backup protegido; prazo para apagar pedidos e áudios; LGPD no contrato.
+4. Só publicar sem falha grave aberta. Scan limpo não garante risco zero: dizer isso a ele.
+
 ## Ramos
 Pesquisa de 16/12/2026 (28 ramos, ordem e concorrentes): https://claude.ai/artifact/Ux8bs9nBhNDkvY1FZ49aZ6
 
