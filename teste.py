@@ -1,5 +1,5 @@
 """Teste local sem WhatsApp e sem gastar API: o Claude é trocado por um extrator falso."""
-import hashlib, hmac, io, json, os, re, shutil, tempfile, threading, time, urllib.error, urllib.request
+import contextlib, hashlib, hmac, io, json, os, re, shutil, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
 from datetime import date, timedelta
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -569,6 +569,100 @@ del os.environ["ASAAS_ASSINATURA"], os.environ["ASAAS_TOKEN"]
 for f in set(saida.glob("*.xlsx")) - antes:
     f.unlink()
 srv.shutdown()
+
+# 2d. assinar.py cria o cliente e a mensalidade no Asaas (falso aqui: guarda o que recebe e responde como a documentação deles)
+import assinar
+clientes, assinaturas, pedidos = [], [], []
+chaves = {"teste": "$aact_hmlg_abc", "verdade": "$aact_prod_abc"}
+
+class AsaasFalso(BaseHTTPRequestHandler):
+    def _responder(self, status, corpo=b""):
+        self.send_response(status); self.end_headers(); self.wfile.write(corpo)
+    def _pedido(self):
+        """Conta, caminho e busca; None se a chave não for desta conta."""
+        _, conta, caminho = self.path.split("/", 2)
+        pedidos.append(f"{self.command} {conta}")
+        if self.headers["access_token"] == chaves[conta]:
+            caminho, _, busca = caminho.partition("?")
+            return caminho, dict(urllib.parse.parse_qsl(busca))
+        self._responder(401)                                        # sem corpo: foi o que a conta de teste devolveu em 24/12/2026
+    def do_GET(self):
+        if not (p := self._pedido()): return
+        caminho, busca = p
+        if caminho == "customers":
+            lista = [c for c in clientes if busca.get("cpfCnpj") in (None, c["cpfCnpj"])]
+        elif caminho == "subscriptions":
+            lista = [a for a in assinaturas if a["customer"] == busca["customer"] and not a["deleted"]]
+        else:                                                       # subscriptions/sub_1/payments: a mais nova vem antes, e a já paga também vem
+            sub = caminho.split("/")[1]
+            lista = [{"object": "payment", "id": f"pay_{n}", "subscription": sub, "status": status, "dueDate": dia, "deleted": False,
+                      "invoiceUrl": f"https://sandbox.asaas.com/i/{sub}_{n}"}
+                     for n, status, dia in ((3, "PENDING", "2027-03-10"), (2, "PENDING", "2027-02-10"), (1, "RECEIVED", "2027-01-10"))]
+        self._responder(200, json.dumps({"object": "list", "hasMore": False, "totalCount": len(lista), "limit": 10, "offset": 0, "data": lista}).encode())
+    def do_POST(self):
+        dados = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if not (p := self._pedido()): return
+        if dados.get("cpfCnpj") == "11111111111":
+            return self._responder(400, json.dumps({"errors": [{"code": "invalid_object", "description": "O CPF/CNPJ informado é inválido."}]}).encode())
+        tipo, lista = ("cus", clientes) if p[0] == "customers" else ("sub", assinaturas)
+        lista.append({"id": f"{tipo}_{len(lista) + 1}", "status": "ACTIVE", "deleted": False, **dados})
+        self._responder(200, json.dumps(lista[-1]).encode())
+    def log_message(self, *args): pass
+
+falso = ThreadingHTTPServer(("127.0.0.1", 0), AsaasFalso)
+threading.Thread(target=falso.serve_forever, daemon=True).start()
+assinar.ENDERECOS = {"$aact_hmlg_": f"http://127.0.0.1:{falso.server_port}/teste", "$aact_prod_": f"http://127.0.0.1:{falso.server_port}/verdade"}
+
+def recusa(*args):
+    """A mensagem com que o programa parou."""
+    try:
+        assinar.criar(*args)
+    except SystemExit as e:
+        return str(e)
+    raise AssertionError("era para recusar")
+
+loja = ("Loja do João", "12ABC34501DE35", "joao@loja.com", "", "FastQuote Essencial", 490.5, date(2027, 1, 10))
+assert assinar.criar(chaves["teste"], *loja) == ("sub_1", "https://sandbox.asaas.com/i/sub_1_2", True)  # o link é o da cobrança em aberto mais antiga
+assert {**clientes[0], "name": "Loja do João", "cpfCnpj": "12ABC34501DE35", "email": "joao@loja.com"} == clientes[0], clientes
+assert "mobilePhone" not in clientes[0]                             # celular em branco não vai
+assert {**assinaturas[0], "customer": "cus_1", "value": 490.5, "nextDueDate": "2027-01-10", "cycle": "MONTHLY", "billingType": "UNDEFINED",
+        "description": "FastQuote Essencial"} == assinaturas[0], assinaturas
+assert assinar.criar(chaves["teste"], *loja)[::2] == ("sub_1", False) and len(assinaturas) == 1        # rodou de novo: não cobra duas vezes
+assinaturas[0]["deleted"] = True
+assert assinar.criar(chaves["teste"], *loja)[::2] == ("sub_2", True) and len(clientes) == 1            # cliente que voltou: não repete o cadastro
+assert not any("verdade" in p for p in pedidos)                     # chave de teste nunca chega na conta de verdade
+pedidos.clear()
+assinar.criar(chaves["verdade"], "Outra Loja", "52998224725", *loja[2:])
+assert pedidos and not any("teste" in p for p in pedidos)
+pedidos.clear()
+assert "chave" in recusa("sk-ant-abc", *loja) and not pedidos       # chave de outro serviço não sai do PC
+assert "chave" in recusa("$aact_hmlg_outra", *loja) and "POST teste" not in pedidos
+antes_erro = len(clientes), len(assinaturas)
+assert "O CPF/CNPJ informado é inválido." in recusa(chaves["teste"], "Loja", "11111111111", *loja[2:])
+assert (len(clientes), len(assinaturas)) == antes_erro
+
+def conversa(*respostas):
+    """Roda o programa inteiro, respondendo às perguntas na ordem. Devolve o que apareceu na tela."""
+    fila, tela_dele = iter(respostas), io.StringIO()
+    assinar.getpass, assinar.input = lambda pergunta: chaves["teste"], lambda pergunta: next(fila)
+    with contextlib.redirect_stdout(tela_dele):
+        assinar.main()
+    assert next(fila, None) is None, "sobrou resposta"
+    assert chaves["teste"] not in tela_dele.getvalue()              # a chave nunca aparece na tela
+    return tela_dele.getvalue()
+
+# 490.00 com ponto viraria 49 mil, 31/02 não existe e 2020 já passou: pergunta de novo em vez de cobrar errado
+dados = ("Mercado Sol", "98.abc.765/01de-10", "sol@loja.com", "(11) 99999-0000", "FastQuote Essencial", "490.00", "490,50", "31/02/2099", "10/01/2020", "10/01/2099")
+antes_nao = len(clientes), len(assinaturas)
+conversa(*dados, "não")
+assert (len(clientes), len(assinaturas)) == antes_nao               # sem o SIM nada é criado
+texto = conversa(*dados, "sim")
+assert (clientes[-1]["cpfCnpj"], clientes[-1]["mobilePhone"]) == ("98ABC76501DE10", "11999990000")
+assert (assinaturas[-1]["value"], assinaturas[-1]["nextDueDate"]) == (490.5, "2099-01-10")
+assert f"ASAAS_ASSINATURA={assinaturas[-1]['id']}" in texto and "/i/" in texto and "R$ 490,50" in texto, texto
+assert "TESTE" in texto                                             # diz em que conta criou
+falso.shutdown(); falso.server_close()
+assert "de novo" in recusa(chaves["teste"], *loja)                  # Asaas fora do ar: diz o que fazer em vez de estourar
 
 # 3. áudio: baixa, transcreve e manda a transcrição ao extrator (whisper e Meta trocados por falsos)
 recebido = []

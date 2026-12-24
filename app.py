@@ -9,7 +9,7 @@ Variáveis de ambiente (nunca no código):
   VENDEDORES              login do site: "joao:senha1,maria:senha2" (sem vírgula nem ":" na senha)
   GERENTES                logins do site que podem atualizar o estoque, ex.: "maria"
   --- só se cobrar mensalidade pelo Asaas ---
-  ASAAS_ASSINATURA        assinatura deste cliente no Asaas ("sub_..."): o acesso só abre com a mensalidade paga
+  ASAAS_ASSINATURA        assinatura deste cliente no Asaas ("sub_...", que o assinar.py mostra): o acesso só abre com a mensalidade paga
                           (vazio = acesso livre: teste, demonstração ou cortesia)
   ASAAS_TOKEN             só na cópia que recebe os avisos do Asaas: o token do webhook (não é a chave da API)
   --- só se usar o WhatsApp ---

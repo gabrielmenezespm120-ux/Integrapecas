@@ -6,6 +6,7 @@ O vendedor manda o pedido do cliente (texto, foto/print, PDF, planilha ou áudio
 
 ## Arquivos
 - `app.py`: servidor (site + webhook do WhatsApp; lê o pedido com o Claude, cruza com o estoque, gera a planilha)
+- `assinar.py`: cria no Asaas a mensalidade de um cliente novo (ver "Mensalidade")
 - `layouts/a-catalogo.html`: a entrada do site (`/`), a apresentação que qualquer visitante vê. Os outros layouts da pasta são rascunhos e não aparecem no site
 - `pagina.html`: a tela do orçamento (`/entrar`), com usuário e senha e a mesma cara da apresentação
 - `config.json`: modelo do cliente (qual planilha, quais colunas, onde fica o estoque)
@@ -80,9 +81,19 @@ O cliente paga por Pix, boleto ou cartão numa cobrança do Asaas; o Asaas avisa
 - **Só conta a cobrança da assinatura:** a implantação, cobrada à parte, não abre o acesso.
 - **Liberar à mão:** marcar a cobrança como recebida em dinheiro no Asaas. **Sem cobrança** (piloto, cortesia): deixar `ASAAS_ASSINATURA` vazia.
 
-**Ligar, uma vez só:** primeiro na conta de teste (sandbox.asaas.com, dinheiro de mentira), depois na de verdade. No Asaas: menu do usuário → Integrações → Webhooks → Criar, com o endereço exato `https://fastquote.com.br/pagamento`, "Gerar token", envio sequencial e os eventos de cobrança. O token vai no `.env` da cópia `site`, em `ASAAS_TOKEN`.
+**Ligar, uma vez só:** primeiro na conta de teste (sandbox.asaas.com, dinheiro de mentira), depois na de verdade. No site do Asaas, menu do usuário → Integrações:
+1. **Webhooks → Criar**, com o endereço exato `https://fastquote.com.br/pagamento`, "Gerar token", envio sequencial e os eventos de cobrança. O token vai no `.env` da cópia `site`, em `ASAAS_TOKEN`.
+2. **Chaves de API → Criar**, a chave do `assinar.py`, só com Clientes e Assinaturas (leitura e escrita) e Cobranças (leitura). Sem permissão de transferir, quem roubar a chave não tira dinheiro. Ela aparece uma vez só: guardar num gerenciador de senhas. Parada 3 meses, o Asaas a desliga (dá para religar na mesma tela); com 6, cancela (criar outra).
 
-**A cada cliente novo:** cadastrar o cliente e criar a assinatura mensal no Asaas (valor do plano e primeiro vencimento, ele escolhe como pagar). A assinatura aparece em `pagamentos.json` (`sub_…`, com a descrição que você deu): pôr em `ASAAS_ASSINATURA` no `.env` da cópia dele e reiniciar. Antes de mandar o endereço, abrir `/entrar`: tem de aparecer "Falta o pagamento". Se abrir direto, o código não foi posto e o acesso está de graça.
+**A cada cliente novo**, no PC:
+```
+.venv\Scripts\python.exe assinar.py
+```
+Colar a chave e responder: empresa, CNPJ, e-mail, plano, valor e primeiro vencimento. Depois do SIM, ele cria o cliente e a assinatura mensal e mostra o link da primeira cobrança e a linha `ASAAS_ASSINATURA=sub_…`, que vai no `.env` da cópia do cliente (reiniciar depois). Rodar de novo com o mesmo CNPJ não cobra em dobro: mostra a assinatura que já existe. Antes de mandar o endereço, abrir `/entrar`: tem de aparecer "Falta o pagamento". Se abrir direto, o código não foi posto e o acesso está de graça.
+
+- **Como ele paga:** escolhe na página da cobrança. No cartão, os meses seguintes são cobrados sozinhos. Por Pix ou boleto, ele paga um por mês. O Pix Automático (o banco dele autoriza uma vez e debita sozinho) é oferecido sem mexer em nada, mas só se a conta do Asaas tiver chave Pix e o CNPJ do FastQuote tiver 6 meses ou mais (regra do Banco Central).
+- **Mudar valor ou data:** na tela do Asaas; vale para as cobranças que ainda não foram criadas (elas nascem 40 dias antes do vencimento).
+- **Cliente saiu:** remover a assinatura na tela do Asaas, que apaga também as cobranças em aberto. O acesso dele segue até 36 dias depois do último vencimento pago.
 
 Site fora do ar: o Asaas tenta de novo, e depois de 15 falhas seguidas para e avisa por e-mail. Reativar em Webhooks em até 14 dias, senão os avisos se perdem.
 
@@ -92,6 +103,15 @@ Site fora do ar: o Asaas tenta de novo, e depois de 15 falhas seguidas para e av
 3. Variáveis `WHATSAPP_*`, `NUMEROS_AUTORIZADOS` e `NUMEROS_ESTOQUE`.
 4. **Webhook na Meta:** URL `https://cliente.seu-dominio.com.br/`, o mesmo verify token, campo **messages**.
 
+### Pela Gupshup (escolhida em 24/12/2026, ainda não ligada)
+Os 4 passos acima ligam direto na Meta, que é o que o `app.py` faz hoje. A Gupshup fica no meio: um painel e uma carteira pré-paga para os números de todos os clientes, e o número continua funcionando no celular da loja (coexistência).
+- **Custo:** US$ 0,001 por mensagem que entra ou sai, mais a tarifa da Meta em dólar (US$ 0,0068 por resposta, com 1.000 grátis por mês em cada número; US$ 0,0625 por mensagem de marketing). Sem mensalidade. Recarga mínima de US$ 10, que não volta.
+- **Antes, só o usuário faz:** CNPJ; site no ar com política de privacidade e termos; empresa verificada na Meta; app na Meta com a Gupshup como parceira; análise do app (2 vídeos); cadastro da solução em partner.gupshup.io. A Gupshup fala em 4 a 12 semanas.
+- **Conta direta (gupshup.io):** serve só para um número do próprio FastQuote e dispensa essa análise. Lá o formato é outro (`api.gupshup.io/wa/api/v1/msg`), e a planilha só vai por um link público.
+- **O que muda no `app.py`, na conta de parceiro:** a API v3 usa o formato da Meta, então ler e montar mensagem fica igual. Mudam o endereço (`https://partner.gupshup.io/partner/app/{APP_ID}/v3/message`), o cabeçalho (`Authorization: <token>`, sem "Bearer"), o envio de arquivo (`…/media`, devolve `mediaId`), a busca de arquivo (`…/media/{id}`, numa chamada só) e a conferência de quem chama: um cabeçalho nosso, cadastrado em `…/subscription`, no lugar de `X-Hub-Signature-256`.
+- **Perguntar ao suporte deles antes:** quantos arquivos dá para baixar (uma página diz 5 por hora, outra 10 por minuto), se a v3 exige conta pós-paga e qual é o desconto de parceiro.
+- **Regras que pegam:** número parado há 90 dias pode ser apagado; o token tem de ser trocado a cada 3 meses; em coexistência, mensagem mandada pelo WhatsApp para Windows não chega ao sistema; o cliente pode mudar de fornecedor sem pedir (aviso prévio no contrato).
+
 ## Adaptar para cada cliente
 - Trocar `modelo_xlsx` pelo modelo dele e ajustar linhas/colunas no `config.json`.
 - Estoque: o gerente envia a exportação do ERP (CSV ou XLSX) pelo site ("Atualizar estoque e preços") ou pelo WhatsApp com a palavra **ESTOQUE** na legenda. Em `cabecalhos_estoque`, pôr o nome que o ERP dá a cada coluna (ex.: `"preco": "Preço Venda"`; maiúsculas e acentos não importam). Arquivo sem alguma das 4 colunas é recusado e o estoque anterior continua; a versão anterior fica em `estoque.anterior.csv`.
@@ -99,8 +119,8 @@ Site fora do ar: o Asaas tenta de novo, e depois de 15 falhas seguidas para e av
 ## Custos
 - Claude: Opus 5.5 com esforço baixo; cerca de R$ 0,10–0,30 por pedido (estimativa, medir com pedidos reais). Pedido de 20 itens sem código: uns R$ 0,25 a mais, pela segunda pergunta; com código, uns R$ 0,04.
 - VPS, domínio e backup.
-- Asaas: sem mensalidade; R$ 2,15 por Pix ou boleto recebido (metade nos 3 primeiros meses), cartão R$ 0,49 + 2,99%, avisos de vencimento por e-mail e SMS R$ 0,99 por cobrança paga (dá para desligar no cadastro do cliente), nota fiscal R$ 0,49 (página de preços, 23/12/2026).
-- WhatsApp (só se usar): respostas dentro da janela de 24 h aberta pelo vendedor. Conferir a tabela atual da Meta.
+- Asaas (página de preços, 24/12/2026): sem mensalidade; Pix ou boleto R$ 1,99 por recebimento e cartão R$ 0,49 + 2,99% (nos 3 primeiros meses da conta, R$ 0,99 e R$ 0,49 + 1,99%); nota fiscal de serviço R$ 0,49. Os avisos ao cliente vêm ligados: e-mail e SMS, R$ 0,99 por cobrança paga, e ligação de robô para quem atrasou, R$ 0,55 cada. Dá para desligar no cadastro do cliente.
+- WhatsApp (só se usar; tabela da Meta de 01/10/2026): receber é grátis; cada resposta custa R$ 0,035, com 1.000 grátis por mês em cada número. Pela Gupshup, em dólar: ver abaixo.
 
 ## Limites conhecidos
 - Login do site: a janela de usuário e senha é a do navegador, sem botão de sair; senhas na variável de ambiente e sem bloqueio por tentativas erradas; bom para poucos vendedores.
